@@ -7,7 +7,8 @@ import express, {
   NextFunction,
 } from "express";
 import session from "express-session";
-import createMemoryStore from "memorystore";
+import MySQLStoreFactory from "express-mysql-session";
+import { pool } from "./db";
 
 import { registerRoutes } from "./routes";
 
@@ -45,10 +46,13 @@ app.use(express.json({
 }));
 app.use(express.urlencoded({ extended: false }));
 
-const MemoryStore = createMemoryStore(session);
-const sessionStore = new MemoryStore({
-  checkPeriod: 1000 * 60 * 60,
-});
+const MySQLStore = MySQLStoreFactory(session as any);
+const sessionStore = new MySQLStore({
+  createDatabaseTable: true,
+  schema: {
+    tableName: "sessions",
+  },
+} as any, pool as any);
 
 app.use(
   session({
@@ -63,7 +67,7 @@ app.use(
       secure: process.env.NODE_ENV === "production",
       maxAge: 1000 * 60 * 60 * 24 * 7,
     },
-    store: sessionStore,
+    store: sessionStore as any,
   }),
 );
 

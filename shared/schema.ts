@@ -3,6 +3,7 @@ import {
   mysqlTable,
   varchar,
   text,
+  mediumtext,
   timestamp,
   json,
   int,
@@ -161,6 +162,12 @@ export const videoLinks = mysqlTable("video_links", {
   category: varchar("category", { length: 50 }).notNull().default("health"),
   description: text("description"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const sessions = mysqlTable("sessions", {
+  session_id: varchar("session_id", { length: 128 }).primaryKey(),
+  expires: int("expires", { unsigned: true }).notNull(),
+  data: mediumtext("data"),
 });
 
 type MessageItem = {

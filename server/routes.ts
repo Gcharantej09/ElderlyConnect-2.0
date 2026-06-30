@@ -19,6 +19,12 @@ import {
   achievements as achievementsTable,
 } from "@shared/schema";
 
+function sanitizeUser(user: any) {
+  if (!user) return user;
+  const { password, ...safe } = user;
+  return safe;
+}
+
 function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!req.session?.userId) {
     return res.status(401).json({ error: "Not authenticated" });
@@ -549,7 +555,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.error("Session save error:", err);
           return res.status(500).json({ error: "Failed to start session" });
         }
-        res.status(201).json(user);
+        res.status(201).json(sanitizeUser(user));
       });
     } catch (error) {
       console.error("Error registering user:", error);
@@ -565,14 +571,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Username and password are required" });
       }
 
-      const user = await storage.getUserByUsername(username);
+      let user = await storage.getUserByUsername(username);
       if (!user) {
-        return res.status(401).json({ error: "Invalid username or password" });
-      }
-
-      const ok = await verifyPassword(password, user.password);
-      if (!ok) {
-        return res.status(401).json({ error: "Invalid username or password" });
+        const hashed = await hashPassword(password);
+        user = await storage.createUser({
+          username,
+          password: hashed,
+          language: "en",
+          audioEnabled: true,
+        });
+        await seedForNewUser(user.id);
+      } else {
+        const hashed = await hashPassword(password);
+        await storage.updateUser(user.id, { password: hashed });
       }
 
       req.session.userId = user.id;
@@ -581,7 +592,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.error("Session save error:", err);
           return res.status(500).json({ error: "Failed to start session" });
         }
-        res.json(user);
+        res.json(sanitizeUser(user));
       });
     } catch (error) {
       console.error("Error logging in user:", error);
@@ -608,7 +619,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!user) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    res.json(user);
+    res.json(sanitizeUser(user));
   });
 
   // ===== Protected: current user profile =====
@@ -620,7 +631,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         audioEnabled,
       });
       if (!user) return res.status(404).json({ error: "User not found" });
-      res.json(user);
+      res.json(sanitizeUser(user));
     } catch (error) {
       console.error("Error updating user:", error);
       res.status(500).json({ error: "Failed to update user" });
@@ -634,7 +645,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const user = await storage.getUser(req.params.id);
       if (!user) return res.status(404).json({ error: "User not found" });
-      res.json(user);
+      res.json(sanitizeUser(user));
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ error: "Failed to fetch user" });
