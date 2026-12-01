@@ -286,3 +286,256 @@
     inset: -1px;
   }
 }
+
+/* ===== Additional accessible themes ===== */
+.high-contrast {
+  --button-outline: rgba(255, 255, 255, 0.35);
+  --badge-outline: rgba(255, 255, 255, 0.25);
+  --opaque-button-border-intensity: 18;
+  --elevate-1: rgba(255, 255, 255, 0.12);
+  --elevate-2: rgba(255, 255, 255, 0.22);
+  --background: 0 0% 0%;
+  --foreground: 0 0% 100%;
+  --border: 0 0% 100%;
+  --card: 0 0% 4%;
+  --card-foreground: 0 0% 100%;
+  --card-border: 0 0% 100%;
+  --sidebar: 0 0% 4%;
+  --sidebar-foreground: 0 0% 100%;
+  --sidebar-border: 0 0% 100%;
+  --sidebar-primary: 48 100% 50%;
+  --sidebar-primary-foreground: 0 0% 0%;
+  --sidebar-accent: 0 0% 18%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 48 100% 50%;
+  --popover: 0 0% 4%;
+  --popover-foreground: 0 0% 100%;
+  --popover-border: 0 0% 100%;
+  --primary: 48 100% 50%;
+  --primary-foreground: 0 0% 0%;
+  --secondary: 195 100% 60%;
+  --secondary-foreground: 0 0% 0%;
+  --muted: 0 0% 16%;
+  --muted-foreground: 0 0% 92%;
+  --accent: 48 100% 50%;
+  --accent-foreground: 0 0% 0%;
+  --destructive: 0 100% 62%;
+  --destructive-foreground: 0 0% 0%;
+  --input: 0 0% 100%;
+  --ring: 48 100% 50%;
+  --chart-1: 48 100% 55%;
+  --chart-2: 195 100% 65%;
+  --chart-3: 120 100% 60%;
+  --chart-4: 300 100% 72%;
+  --chart-5: 0 100% 68%;
+}
+
+.warm {
+  --button-outline: rgba(80, 50, 20, 0.14);
+  --badge-outline: rgba(80, 50, 20, 0.08);
+  --opaque-button-border-intensity: -8;
+  --elevate-1: rgba(120, 72, 20, 0.05);
+  --elevate-2: rgba(120, 72, 20, 0.11);
+  --background: 39 60% 96%;
+  --foreground: 25 42% 18%;
+  --border: 34 30% 78%;
+  --card: 42 70% 98%;
+  --card-foreground: 25 42% 18%;
+  --card-border: 34 30% 82%;
+  --sidebar: 39 50% 93%;
+  --sidebar-foreground: 25 42% 18%;
+  --sidebar-border: 34 30% 80%;
+  --sidebar-primary: 25 78% 42%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 39 45% 88%;
+  --sidebar-accent-foreground: 25 42% 18%;
+  --sidebar-ring: 25 78% 42%;
+  --popover: 42 70% 98%;
+  --popover-foreground: 25 42% 18%;
+  --popover-border: 34 30% 78%;
+  --primary: 25 78% 42%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 145 40% 34%;
+  --secondary-foreground: 0 0% 100%;
+  --muted: 39 35% 89%;
+  --muted-foreground: 25 22% 38%;
+  --accent: 34 85% 46%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 62% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 34 25% 65%;
+  --ring: 25 78% 42%;
+  --chart-1: 25 78% 48%;
+  --chart-2: 145 40% 40%;
+  --chart-3: 34 85% 50%;
+  --chart-4: 280 40% 52%;
+  --chart-5: 340 55% 50%;
+}
+
+/* ===== Accent colors ===== */
+html[data-accent="blue"]:not(.high-contrast) {
+  --primary: 210 75% 52%;
+  --ring: 210 75% 52%;
+  --sidebar-primary: 210 75% 52%;
+  --sidebar-ring: 210 75% 52%;
+  --chart-1: 210 75% 58%;
+}
+
+html[data-accent="green"]:not(.high-contrast) {
+  --primary: 145 60% 38%;
+  --ring: 145 60% 38%;
+  --sidebar-primary: 145 60% 38%;
+  --sidebar-ring: 145 60% 38%;
+  --chart-1: 145 60% 44%;
+}
+
+html[data-accent="purple"]:not(.high-contrast) {
+  --primary: 265 65% 55%;
+  --ring: 265 65% 55%;
+  --sidebar-primary: 265 65% 55%;
+  --sidebar-ring: 265 65% 55%;
+  --chart-1: 265 65% 62%;
+}
+
+html[data-accent="orange"]:not(.high-contrast) {
+  --primary: 25 85% 48%;
+  --ring: 25 85% 48%;
+  --sidebar-primary: 25 85% 48%;
+  --sidebar-ring: 25 85% 48%;
+  --chart-1: 25 85% 54%;
+}
+
+html[data-accent="rose"]:not(.high-contrast) {
+  --primary: 340 70% 52%;
+  --ring: 340 70% 52%;
+  --sidebar-primary: 340 70% 52%;
+  --sidebar-ring: 340 70% 52%;
+  --chart-1: 340 70% 58%;
+}
+
+html[data-accent="teal"]:not(.high-contrast) {
+  --primary: 175 60% 38%;
+  --ring: 175 60% 38%;
+  --sidebar-primary: 175 60% 38%;
+  --sidebar-ring: 175 60% 38%;
+  --chart-1: 175 60% 44%;
+}
+
+/* ===== Accessible text sizes, fonts, and spacing ===== */
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+
+html[data-text-size="xlarge"] {
+  font-size: 125%;
+}
+
+html[data-text-size="huge"] {
+  font-size: 140%;
+}
+
+html[data-font-family="serif"] {
+  --font-sans: Georgia, "Times New Roman", "Noto Serif", serif;
+}
+
+html[data-font-family="rounded"] {
+  --font-sans: "Nunito", "Segoe UI", Verdana, "Noto Sans", sans-serif;
+}
+
+html[data-font-family="dyslexic"] {
+  --font-sans: "Comic Sans MS", "OpenDyslexic", "Trebuchet MS", "Noto Sans", sans-serif;
+  letter-spacing: 0.015em;
+}
+
+html[data-line-spacing="relaxed"] :where(p, li, label, button, input, textarea, a) {
+  line-height: 1.75;
+}
+
+html[data-line-spacing="loose"] :where(p, li, label, button, input, textarea, a) {
+  line-height: 2;
+}
+
+/* ===== Modern motion and cursor ===== */
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: hsl(var(--primary) / 0.25);
+}
+
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-transition {
+  animation: page-fade-in 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    transition:
+      transform 0.16s ease,
+      box-shadow 0.16s ease,
+      background-color 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
+  }
+
+  button:not(:disabled):hover,
+  [role="button"]:not([aria-disabled="true"]):hover {
+    transform: translateY(-1px);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: translateY(0) scale(0.985);
+  }
+}
+
+.cursor-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.55;
+  background: radial-gradient(circle, hsl(var(--primary) / 0.45) 0%, transparent 70%);
+  transition: width 0.18s ease, height 0.18s ease, margin 0.18s ease, opacity 0.18s ease;
+  will-change: transform;
+}
+
+.cursor-glow--active {
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .page-transition,
+  .cursor-glow {
+    animation: none;
+    transition: none;
+  }
+
+  button,
+  [role="button"] {
+    transition: none;
+  }
+}
+

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { SettingsButton } from "@/components/SettingsButton";
 import { useListenOnce, useSpeak } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +53,7 @@ type Phase = "loading" | "intro" | "steps" | "quiz" | "result" | "error";
 export default function AITutorialSession() {
   const [, setLocation] = useLocation();
   const [match, params] = useRoute("/tutorial/ai/:id");
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const speak = useSpeak();
   const listen = useListenOnce();
 
@@ -89,7 +90,7 @@ export default function AITutorialSession() {
     try {
       const res = await fetch(`/api/tutorials/ai/${id}`, { credentials: "include" });
       if (!res.ok) {
-        setError("Could not load this tutorial.");
+        setError(t("tutorial.loadError"));
         setPhase("error");
         return;
       }
@@ -98,7 +99,7 @@ export default function AITutorialSession() {
       setCompletedSteps(data.completedSteps || []);
       setPhase("intro");
     } catch (err) {
-      setError("Network error.");
+      setError(t("tutorial.networkError"));
       setPhase("error");
     }
   }
@@ -108,7 +109,7 @@ export default function AITutorialSession() {
     if (stepIndex >= tutorial.steps.length) {
       if (tutorial.quiz.length > 0) {
         setPhase("quiz");
-        speak("Great work! Now let's do a short quiz to test what you learned.");
+        speak(t("tutorial.quizIntro"));
       } else {
         await submitEmptyScore();
       }
@@ -130,7 +131,7 @@ export default function AITutorialSession() {
     } else {
       if (tutorial.quiz.length > 0) {
         setPhase("quiz");
-        speak("Great work! Now let's do a short quiz to test what you learned.");
+        speak(t("tutorial.quizIntro"));
       } else {
         await submitEmptyScore();
       }
@@ -156,13 +157,15 @@ export default function AITutorialSession() {
         setScore({ score: data.score, total: data.total });
         setPhase("result");
         speak(
-          `You scored ${data.score} out of ${data.total}. ${data.score === data.total ? "Perfect score!" : "Great effort."}`,
+          `${t("tutorial.quizScore", { score: data.score, total: data.total })} ${
+            data.score === data.total ? t("tutorial.perfectSpoken") : t("tutorial.greatEffortSpoken")
+          }`,
         );
       } else {
-        setError("Could not submit your score.");
+        setError(t("tutorial.submitError"));
       }
     } catch (err) {
-      setError("Network error submitting score.");
+      setError(t("tutorial.submitNetworkError"));
     } finally {
       setSubmitting(false);
     }
@@ -197,13 +200,28 @@ export default function AITutorialSession() {
     try {
       const text = await listen();
       setListening(false);
-      const t = text.toLowerCase();
-      if (!t) return;
-      if (/(next|forward|continue|go on|mark done|i did it|finished)/.test(t)) {
+      const spoken = text.toLowerCase();
+      if (!spoken) return;
+      const nextWords = language === "te"
+        ? /(next|forward|continue|go on|mark done|i did it|finished|తదుపరి|ముందుకు|అయింది)/
+        : language === "hi"
+          ? /(next|forward|continue|go on|mark done|i did it|finished|अगला|आगे|हो गया)/
+          : /(next|forward|continue|go on|mark done|i did it|finished)/;
+      const backWords = language === "te"
+        ? /(back|previous|go back|వెనుక|వెనక్కి)/
+        : language === "hi"
+          ? /(back|previous|go back|पीछे|वापस)/
+          : /(back|previous|go back)/;
+      const repeatWords = language === "te"
+        ? /(repeat|read again|again|మళ్ళీ|మరోసారి)/
+        : language === "hi"
+          ? /(repeat|read again|again|फिर|दोबारा)/
+          : /(repeat|read again|again)/;
+      if (nextWords.test(spoken)) {
         advanceFromStep();
-      } else if (/(back|previous|go back)/.test(t)) {
+      } else if (backWords.test(spoken)) {
         previousStep();
-      } else if (/(repeat|read again|again)/.test(t) && tutorial) {
+      } else if (repeatWords.test(spoken) && tutorial) {
         const current = tutorial.steps[stepIndex];
         if (current) speak(`${current.title}. ${current.description}`);
       }
@@ -216,15 +234,15 @@ export default function AITutorialSession() {
     return (
       <Center>
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
-        <p className="mt-4 text-lg text-muted-foreground">Loading your tutorial...</p>
+        <p className="mt-4 text-lg text-muted-foreground">{t("tutorial.loading")}</p>
       </Center>
     );
   }
   if (phase === "error" || !tutorial) {
     return (
       <Center>
-        <p className="text-2xl text-red-600 mb-4">{error || "Tutorial not found"}</p>
-        <Button onClick={() => setLocation("/learning")}>Back to Learning</Button>
+        <p className="text-2xl text-red-600 mb-4">{error || t("tutorial.notFound")}</p>
+        <Button onClick={() => setLocation("/learning")}>{t("tutorial.backToLearning")}</Button>
       </Center>
     );
   }
@@ -237,18 +255,20 @@ export default function AITutorialSession() {
       <header className="sticky top-0 z-40 bg-background/95 backdrop-blur border-b">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between gap-2 flex-wrap">
           <Button variant="ghost" size="lg" onClick={() => setLocation("/learning")} data-testid="button-back">
-            <ArrowLeft className="mr-2 h-5 w-5" /> Back
+            <ArrowLeft className="mr-2 h-5 w-5" /> {t("tutorial.back")}
           </Button>
           <div className="flex items-center gap-2">
             <Sparkles className="h-6 w-6 text-primary" />
             <h1 className="text-2xl font-bold">{tutorial.topic}</h1>
           </div>
           <div className="flex gap-2">
+            <SettingsButton />
             <Button
               variant="outline"
               size="icon"
               onClick={() => setReadAloud((v) => !v)}
-              aria-label="Toggle read aloud"
+              aria-label={t("tutorial.readAloud")}
+              title={readAloud ? t("tutorial.readOnTitle") : t("tutorial.readOffTitle")}
             >
               {readAloud ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
             </Button>
@@ -256,7 +276,7 @@ export default function AITutorialSession() {
               variant={voiceNav ? "default" : "outline"}
               size="icon"
               onClick={() => setVoiceNav((v) => !v)}
-              aria-label="Toggle voice navigation"
+              aria-label={t("tutorial.voiceNav")}
             >
               {voiceNav ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
             </Button>
@@ -269,10 +289,12 @@ export default function AITutorialSession() {
           <Card className="p-8">
             <div className="flex items-center gap-3 mb-4 flex-wrap">
               <Sparkles className="h-8 w-8 text-primary" />
-              <Badge className="text-base">{tutorial.steps.length} slides</Badge>
+              <Badge className="text-base">
+                {t("tutorial.slidesCount", { count: tutorial.steps.length })}
+              </Badge>
               {tutorial.quiz.length > 0 && (
                 <Badge variant="secondary" className="text-base">
-                  {tutorial.quiz.length} quiz questions
+                  {t("tutorial.quizQuestions", { count: tutorial.quiz.length })}
                 </Badge>
               )}
               {tutorial.app && tutorial.app !== "general" && (
@@ -298,18 +320,18 @@ export default function AITutorialSession() {
                 ))}
               </div>
             )}
-            <h2 className="text-4xl font-bold mb-4">Welcome!</h2>
+            <h2 className="text-4xl font-bold mb-4">{t("tutorial.welcome")}</h2>
             <p className="text-xl text-muted-foreground mb-6 leading-relaxed">{tutorial.intro}</p>
             <div className="flex gap-3 flex-wrap">
               <Button size="lg" onClick={() => setPhase("steps")} data-testid="button-start-tutorial">
-                Start Tutorial <ArrowRight className="ml-2 h-5 w-5" />
+                {t("tutorial.startTutorial")} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button size="lg" variant="outline" onClick={() => setLocation("/learning")}>
-                Save for later
+                {t("tutorial.saveForLater")}
               </Button>
               {tutorial.steps.length >= 10 && (
                 <Badge variant="default" className="text-base self-center">
-                  {tutorial.steps.length} comprehensive slides ready
+                  {t("tutorial.comprehensiveSlides", { count: tutorial.steps.length })}
                 </Badge>
               )}
             </div>
@@ -324,13 +346,13 @@ export default function AITutorialSession() {
             />
             <Card className="p-8">
               <p className="text-sm text-muted-foreground mb-2">
-                Step {stepIndex + 1} of {totalSteps}
+                {t("tutorial.stepOf", { current: stepIndex + 1, total: totalSteps })}
               </p>
               <h2 className="text-4xl font-bold mb-4">{tutorial.steps[stepIndex].title}</h2>
               <p className="text-2xl leading-relaxed mb-6">{tutorial.steps[stepIndex].description}</p>
               {tutorial.steps[stepIndex].tip && (
                 <div className="rounded-lg border bg-muted/40 p-4 mb-6">
-                  <p className="text-sm font-semibold mb-1 text-muted-foreground">Tip</p>
+                  <p className="text-sm font-semibold mb-1 text-muted-foreground">{t("tutorial.tip")}</p>
                   <p className="text-lg">{tutorial.steps[stepIndex].tip}</p>
                 </div>
               )}
@@ -342,14 +364,14 @@ export default function AITutorialSession() {
                   disabled={stepIndex === 0}
                   data-testid="button-prev-step"
                 >
-                  <ChevronLeft className="mr-2 h-5 w-5" /> Previous
+                  <ChevronLeft className="mr-2 h-5 w-5" /> {t("tutorial.previous")}
                 </Button>
                 <Button size="lg" onClick={advanceFromStep} data-testid="button-next-step">
                   {stepIndex + 1 === totalSteps
                     ? totalQuiz > 0
-                      ? "Take the Quiz"
-                      : "Finish"
-                    : "I did this, next"}{" "}
+                      ? t("tutorial.takeQuiz")
+                      : t("tutorial.finish")
+                    : t("tutorial.iDidThis")}{" "}
                   <ChevronRight className="ml-2 h-5 w-5" />
                 </Button>
                 {voiceNav && (
@@ -360,11 +382,11 @@ export default function AITutorialSession() {
                     data-testid="button-voice-nav"
                   >
                     {listening ? <MicOff className="mr-2 h-5 w-5" /> : <Mic className="mr-2 h-5 w-5" />}
-                    {listening ? "Listening..." : "Voice command"}
+                    {listening ? t("tutorial.listening") : t("tutorial.voiceCommand")}
                   </Button>
                 )}
                 <span className="text-sm text-muted-foreground">
-                  Say: "next", "back", "repeat", or "I did it"
+                  {t("tutorial.sayCommands")}
                 </span>
               </div>
             </Card>
@@ -382,7 +404,7 @@ export default function AITutorialSession() {
                         ? "bg-green-500"
                         : "bg-muted",
                   )}
-                  aria-label={`Go to step ${i + 1}`}
+                  aria-label={t("tutorial.goToStep", { step: i + 1 })}
                 />
               ))}
             </div>
@@ -393,10 +415,10 @@ export default function AITutorialSession() {
           <Card className="p-8">
             <div className="flex items-center gap-3 mb-4">
               <Trophy className="h-7 w-7 text-yellow-500" />
-              <h2 className="text-3xl font-bold">Quick Quiz</h2>
+              <h2 className="text-3xl font-bold">{t("tutorial.quickQuiz")}</h2>
             </div>
             <p className="text-lg text-muted-foreground mb-6">
-              Answer these questions to test what you learned.
+              {t("tutorial.quizDesc")}
             </p>
             <div className="space-y-6">
               {tutorial.quiz.map((q, qi) => (
@@ -439,15 +461,15 @@ export default function AITutorialSession() {
                 data-testid="button-submit-quiz"
               >
                 {submitting ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Trophy className="mr-2 h-5 w-5" />}
-                Submit answers
+                {t("tutorial.submitAnswers")}
               </Button>
               <Button size="lg" variant="outline" onClick={() => setPhase("steps")}>
-                Back to steps
+                {t("tutorial.backToSteps")}
               </Button>
             </div>
             {answers.length < totalQuiz && (
               <p className="text-sm text-muted-foreground mt-3">
-                Answer all questions to submit. ({answers.length}/{totalQuiz} answered)
+                {t("tutorial.answerAll", { answered: answers.length, total: totalQuiz })}
               </p>
             )}
           </Card>
@@ -463,27 +485,29 @@ export default function AITutorialSession() {
                   : "text-primary",
               )}
             />
-            <h2 className="text-4xl font-bold mb-2">Your Score</h2>
+            <h2 className="text-4xl font-bold mb-2">{t("tutorial.yourScore")}</h2>
             <p className="text-6xl font-bold mb-2 text-primary">
               {score.score} / {score.total || totalQuiz}
             </p>
             {score.total > 0 && (
               <p className="text-2xl text-muted-foreground mb-6">
-                {Math.round((score.score / score.total) * 100)}% correct
+                {t("tutorial.percentCorrect", {
+                  percent: Math.round((score.score / score.total) * 100),
+                })}
               </p>
             )}
             {score.total > 0 && score.score === score.total && (
-              <p className="text-xl text-green-600 mb-6">Perfect score! Excellent work.</p>
+              <p className="text-xl text-green-600 mb-6">{t("tutorial.perfect")}</p>
             )}
             {score.total > 0 && score.score > 0 && score.score < score.total && (
-              <p className="text-xl text-blue-600 mb-6">Good effort. Practice makes perfect.</p>
+              <p className="text-xl text-blue-600 mb-6">{t("tutorial.goodEffort")}</p>
             )}
             {score.total === 0 && (
-              <p className="text-xl text-muted-foreground mb-6">Tutorial complete.</p>
+              <p className="text-xl text-muted-foreground mb-6">{t("tutorial.complete")}</p>
             )}
             <div className="flex flex-wrap gap-3 justify-center">
               <Button size="lg" onClick={() => setLocation("/learning")} data-testid="button-back-to-learning">
-                Back to Learning
+                {t("tutorial.backToLearning")}
               </Button>
               <Button
                 size="lg"
@@ -496,7 +520,7 @@ export default function AITutorialSession() {
                   setPhase("intro");
                 }}
               >
-                Review tutorial
+                {t("tutorial.review")}
               </Button>
             </div>
           </Card>

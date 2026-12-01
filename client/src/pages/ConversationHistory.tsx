@@ -3,6 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Trash2, MessageCircle, Calendar } from "lucide-react";
 import { useLocation } from "wouter";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { SettingsButton } from "@/components/SettingsButton";
 
 type ConversationSummary = {
   id: string;
@@ -14,6 +17,8 @@ type ConversationSummary = {
 
 export default function ConversationHistory() {
   const [, setLocation] = useLocation();
+  const { isAuthenticated } = useAuth();
+  const { t, language } = useLanguage();
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -39,7 +44,7 @@ export default function ConversationHistory() {
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this conversation?")) {
+    if (window.confirm(t("history.deleteConfirm"))) {
       try {
         const response = await fetch(`/api/conversations/${id}`, {
           method: "DELETE",
@@ -54,9 +59,11 @@ export default function ConversationHistory() {
     }
   };
 
+  const localeMap: Record<string, string> = { en: "en-US", te: "te-IN", hi: "hi-IN" };
+
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
+    return date.toLocaleDateString(localeMap[language] || "en-US", {
       month: "short",
       day: "numeric",
       year: date.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
@@ -73,42 +80,43 @@ export default function ConversationHistory() {
             variant="ghost"
             size="lg"
             className="text-xl"
-            onClick={() => setLocation("/guest")}
+            onClick={() => setLocation(isAuthenticated ? "/dashboard" : "/guest")}
             data-testid="button-back"
           >
             <ArrowLeft className="mr-2 h-6 w-6" />
-            Back
+            {t("common.back")}
           </Button>
-          <h1 className="text-3xl font-bold">My Learning Sessions</h1>
-          <div className="w-32" />
+          <h1 className="text-3xl font-bold">{t("history.title")}</h1>
+          <SettingsButton />
         </div>
       </header>
 
       <div className="flex-1 container mx-auto px-6 py-8 max-w-5xl">
         {isLoading ? (
           <Card className="p-12 text-center">
-            <p className="text-2xl text-muted-foreground">Loading your sessions...</p>
+            <p className="text-2xl text-muted-foreground">{t("history.loading")}</p>
           </Card>
         ) : conversations.length === 0 ? (
           <Card className="p-12 text-center border-2">
             <MessageCircle className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-            <p className="text-2xl font-semibold mb-2">No Learning Sessions Yet</p>
+            <p className="text-2xl font-semibold mb-2">{t("history.emptyTitle")}</p>
             <p className="text-xl text-muted-foreground mb-6">
-              Start chatting with the AI Tutor to save your learning sessions!
+              {t("history.emptyDesc")}
             </p>
             <Button
               size="lg"
               onClick={() => setLocation("/ai-tutor")}
               data-testid="button-start-learning"
             >
-              Go to AI Tutor
+              {t("history.goToTutor")}
             </Button>
           </Card>
         ) : (
           <div className="space-y-4">
             <div className="mb-6">
               <p className="text-xl text-muted-foreground">
-                You have {conversations.length} learning session{conversations.length !== 1 ? "s" : ""}
+                {t("history.youHave")} {conversations.length}{" "}
+                {conversations.length === 1 ? t("history.session") : t("history.sessions")}
               </p>
             </div>
 

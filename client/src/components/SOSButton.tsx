@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { HelpCircle, BookOpen, MessageCircle, Mail, Phone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
 
 export function SOSButton() {
   const [, setLocation] = useLocation();
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
 
@@ -29,16 +31,16 @@ export function SOSButton() {
             size="icon"
             className="fixed bottom-6 right-6 h-16 w-16 rounded-full shadow-lg z-50 text-xl"
             data-testid="button-sos"
-            aria-label="Help"
+            aria-label={t("sos.help")}
           >
             <HelpCircle className="h-8 w-8" />
           </Button>
         </DialogTrigger>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle className="text-2xl">Need Help?</DialogTitle>
+            <DialogTitle className="text-2xl">{t("sos.title")}</DialogTitle>
             <DialogDescription className="text-lg leading-relaxed">
-              Don't worry! I'm here to help you. What would you like assistance with?
+              {t("sos.desc")}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -49,7 +51,7 @@ export function SOSButton() {
               onClick={() => go("/learning")}
             >
               <BookOpen className="h-6 w-6" />
-              Start a Tutorial
+              {t("sos.startTutorial")}
             </Button>
             <Button
               variant="outline"
@@ -58,7 +60,7 @@ export function SOSButton() {
               onClick={() => go("/ai-tutor")}
             >
               <MessageCircle className="h-6 w-6" />
-              Talk to AI Assistant
+              {t("sos.talkAI")}
             </Button>
             <Button
               variant="outline"
@@ -67,7 +69,7 @@ export function SOSButton() {
               onClick={() => go("/privacy")}
             >
               <HelpCircle className="h-6 w-6" />
-              Learn About Online Safety
+              {t("sos.onlineSafety")}
             </Button>
             <Button
               variant="outline"
@@ -79,7 +81,7 @@ export function SOSButton() {
               }}
             >
               <Phone className="h-6 w-6" />
-              Contact Support
+              {t("sos.contactSupport")}
             </Button>
           </div>
         </DialogContent>
@@ -88,16 +90,16 @@ export function SOSButton() {
       <Dialog open={contactOpen} onOpenChange={setContactOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle className="text-2xl">Contact Support</DialogTitle>
+            <DialogTitle className="text-2xl">{t("sos.supportTitle")}</DialogTitle>
             <DialogDescription className="text-lg leading-relaxed">
-              Our team is here to help you.
+              {t("sos.supportDesc")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="p-4 bg-secondary/20 rounded-lg border-2 border-secondary flex items-center gap-4">
               <Mail className="h-8 w-8 text-secondary" />
               <div>
-                <p className="text-lg font-semibold">Email</p>
+                <p className="text-lg font-semibold">{t("sos.email")}</p>
                 <a
                   href="mailto:support@elderlyconnect.app"
                   className="text-lg text-muted-foreground hover:underline"
@@ -109,7 +111,7 @@ export function SOSButton() {
             <div className="p-4 bg-primary/10 rounded-lg border-2 border-primary flex items-center gap-4">
               <Phone className="h-8 w-8 text-primary" />
               <div>
-                <p className="text-lg font-semibold">Phone</p>
+                <p className="text-lg font-semibold">{t("sos.phone")}</p>
                 <p className="text-lg text-muted-foreground">1-800-555-0199 (9am–6pm)</p>
               </div>
             </div>
@@ -120,7 +122,7 @@ export function SOSButton() {
               data-testid="button-contact-close"
             >
               <X className="mr-2 h-5 w-5" />
-              Close
+              {t("sos.close")}
             </Button>
           </div>
         </DialogContent>

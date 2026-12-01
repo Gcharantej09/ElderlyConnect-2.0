@@ -9,6 +9,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import { useState } from "react";
 
 type Mode = "signin" | "signup";
@@ -30,15 +31,15 @@ export default function AuthPage() {
     setError(null);
 
     if (mode === "signup" && password !== confirmPassword) {
-      setError("Passwords do not match. Please try again.");
+      setError(t("auth.passwordMismatch"));
       return;
     }
     if (username.length < 3) {
-      setError("Username must be at least 3 characters.");
+      setError(t("auth.usernameTooShort"));
       return;
     }
     if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+      setError(t("auth.passwordTooShort"));
       return;
     }
 
@@ -51,7 +52,14 @@ export default function AuthPage() {
       }
       setLocation("/dashboard");
     } catch (err: any) {
-      setError(err?.message || "Something went wrong. Please try again.");
+      const message = String(err?.message || "");
+      if (/invalid username or password/i.test(message)) {
+        setError(t("auth.invalidCredentials"));
+      } else if (/already taken|already exists/i.test(message)) {
+        setError(t("auth.usernameTaken"));
+      } else {
+        setError(t("auth.somethingWrong"));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -74,6 +82,7 @@ export default function AuthPage() {
           <div className="flex items-center gap-4">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
           </div>
         </div>
       </header>
@@ -113,7 +122,7 @@ export default function AuthPage() {
                     <Input
                       id="username"
                       type="text"
-                      placeholder="username"
+                      placeholder={t("auth.usernamePlaceholder")}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       className="pl-12 h-12 text-lg"

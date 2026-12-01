@@ -153,7 +153,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
         console.error("Speech recognition error:", event.error);
         setIsListening(false);
         if (event.error === "not-allowed") {
-          alert("Microphone permission denied. Please allow microphone access in your browser settings.");
+          alert(t("tutorial.micDenied"));
         }
       };
 
@@ -187,11 +187,11 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [language, t]);
 
   const toggleVoiceCommand = () => {
     if (!recognitionRef.current) {
-      alert("Voice recognition is not supported in your browser. Please use Chrome or Edge.");
+      alert(t("tutorial.voiceUnsupported"));
       return;
     }
 
@@ -216,7 +216,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
       } catch (e) {
         console.error("Error starting recognition:", e);
         shouldListenRef.current = false;
-        alert("Could not start voice recognition. Please make sure microphone permissions are granted.");
+        alert(t("tutorial.micStartFailed"));
       }
     }
   };
@@ -234,9 +234,9 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
         <div className="flex items-center gap-4">
           <div className="h-16 w-16 flex items-center justify-center">{appIcon}</div>
           <div>
-            <h2 className="text-3xl font-bold">{appName} Tutorial</h2>
+            <h2 className="text-3xl font-bold">{t("tutorial.appTutorial", { app: appName })}</h2>
             <p className="text-lg text-muted-foreground">
-              Step {currentSlide + 1} of {slides.length}
+              {t("tutorial.stepOf", { current: currentSlide + 1, total: slides.length })}
             </p>
           </div>
         </div>
@@ -247,10 +247,10 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             className="h-14 px-6 text-lg"
             onClick={() => setIsReadAloudEnabled(!isReadAloudEnabled)}
             data-testid="button-toggle-read-aloud"
-            title={isReadAloudEnabled ? "Read aloud is ON" : "Read aloud is OFF"}
+            title={isReadAloudEnabled ? t("tutorial.readOnTitle") : t("tutorial.readOffTitle")}
           >
             <Volume2 className="mr-2 h-5 w-5" />
-            {isReadAloudEnabled ? "Read ON" : "Read OFF"}
+            {isReadAloudEnabled ? t("tutorial.readOn") : t("tutorial.readOff")}
           </Button>
           <Button
             size="lg"
@@ -260,7 +260,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             data-testid="button-ask-ai-tutor"
           >
             <MessageCircle className="h-6 w-6" />
-            Ask AI Tutor
+            {t("tutorial.askAiTutor")}
           </Button>
         </div>
       </div>
@@ -285,7 +285,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
           )}
 
           <div className="space-y-4">
-            <h4 className="text-2xl font-semibold">Steps to Follow:</h4>
+            <h4 className="text-2xl font-semibold">{t("tutorial.stepsToFollow")}</h4>
             {slide.steps.map((step, index) => (
               <div key={index} className="flex items-start gap-4 p-4 bg-muted/50 rounded-lg">
                 <div className="h-10 w-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0 text-xl font-bold">
@@ -303,10 +303,10 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             onClick={() => handleTextToSpeech(slide.description)}
             disabled={!isReadAloudEnabled}
             data-testid="button-read-aloud"
-            title={isReadAloudEnabled ? "Click to read this step aloud" : "Read aloud is disabled"}
+            title={isReadAloudEnabled ? t("tutorial.readStepTitle") : t("tutorial.readDisabledTitle")}
           >
             <Volume2 className="h-6 w-6" />
-            {isReadAloudEnabled ? "Read This Step Aloud" : "Read Aloud (Disabled)"}
+            {isReadAloudEnabled ? t("tutorial.readThisStep") : t("tutorial.readDisabled")}
           </Button>
         </CardContent>
       </Card>
@@ -322,7 +322,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             data-testid="button-previous"
           >
             <ChevronLeft className="h-6 w-6 mr-2" />
-            Previous
+            {t("tutorial.previous")}
           </Button>
           <Button
             size="lg"
@@ -333,12 +333,12 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             {isListening ? (
               <>
                 <MicOff className="h-6 w-6 mr-2" />
-                Stop Voice Commands
+                {t("tutorial.stopVoiceCommands")}
               </>
             ) : (
               <>
                 <Mic className="h-6 w-6 mr-2" />
-                Enable Voice Commands
+                {t("tutorial.enableVoiceCommands")}
               </>
             )}
           </Button>
@@ -350,12 +350,12 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
           >
             {currentSlide === slides.length - 1 ? (
               <>
-                Complete
+                {t("tutorial.completeButton")}
                 <Check className="h-6 w-6 ml-2" />
               </>
             ) : (
               <>
-                Next
+                {t("tutorial.next")}
                 <ChevronRight className="h-6 w-6 ml-2" />
               </>
             )}
@@ -367,15 +367,15 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
             <CardContent className="pt-6">
               <div className="flex items-center gap-3 mb-3">
                 <Mic className="h-6 w-6 text-primary animate-pulse" />
-                <Badge className="text-base px-4 py-2">Listening...</Badge>
+                <Badge className="text-base px-4 py-2">{t("tutorial.listening")}</Badge>
               </div>
-              <p className="text-lg text-muted-foreground mb-3">Try saying:</p>
+              <p className="text-lg text-muted-foreground mb-3">{t("tutorial.trySaying")}</p>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  "Next",
-                  "Previous",
-                  "Read again",
-                  "Ask AI Tutor",
+                  t("tutorial.next"),
+                  t("tutorial.previous"),
+                  t("tutorial.readAgain"),
+                  t("tutorial.askAiTutor"),
                 ].map((command, index) => (
                   <Badge key={index} variant="outline" className="text-base px-4 py-2 justify-start">
                     "{command}"
@@ -384,7 +384,7 @@ export function TutorialSlides({ appName, appIcon, slides, onComplete }: Tutoria
               </div>
               {recognizedText && (
                 <div className="mt-4 p-3 bg-background rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">You said:</p>
+                  <p className="text-sm text-muted-foreground mb-1">{t("tutorial.youSaid")}</p>
                   <p className="text-lg">{recognizedText}</p>
                 </div>
               )}

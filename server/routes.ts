@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword } from "./auth";
 import {
   chatWithTutor,
   generateTutorial,
+  normalizeLanguage,
   routeIntent,
   synthesizeSpeech,
   transcribeAudio,
@@ -55,13 +56,6 @@ async function seedForNewUser(userId: string) {
       type: "walk",
       completed: false,
     }),
-    storage.createHealthMetrics({
-      userId,
-      heartRate: 72,
-      steps: 5234,
-      bloodOxygen: 98,
-      sleepQuality: "7.5h",
-    }),
     storage.createAchievement({
       userId,
       title: "Welcome to ElderlyConnect",
@@ -80,7 +74,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== AI Tutor endpoint (uses real LLM with offline fallback) =====
   app.post("/api/ai-tutor", async (req, res) => {
     try {
-      const { message, conversationHistory = [] } = req.body;
+      const { message, conversationHistory = [], language } = req.body;
       if (!message) {
         return res.status(400).json({ error: "Message is required" });
       }
@@ -95,7 +89,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             .slice(-12)
             .map((m: any) => ({ role: m.role, content: m.content }))
         : [];
-      const response = await chatWithTutor(message, sanitizedHistory);
+      const response = await chatWithTutor(
+        message,
+        sanitizedHistory,
+        normalizeLanguage(language),
+      );
       res.json({ response });
     } catch (error) {
       console.error("AI Tutor error:", error);
@@ -106,11 +104,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== AI tutorial generator (creates a fresh tutorial on any topic) =====
   app.post("/api/tutorials/generate", async (req, res) => {
     try {
-      const { topic } = req.body;
+      const { topic, language } = req.body;
       if (!topic || typeof topic !== "string" || topic.trim().length < 2) {
         return res.status(400).json({ error: "Please provide a topic (at least 2 letters)." });
       }
-      const tutorial = await generateTutorial(topic.trim());
+      const tutorial = await generateTutorial(topic.trim(), normalizeLanguage(language));
       res.json({ tutorial });
     } catch (error) {
       console.error("Tutorial generation error:", error);
@@ -121,11 +119,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== AI tutorials: saved to DB and re-usable =====
   app.post("/api/tutorials/ai", requireAuth, async (req, res) => {
     try {
-      const { topic } = req.body || {};
+      const { topic, language } = req.body || {};
       if (!topic || typeof topic !== "string" || topic.trim().length < 2) {
         return res.status(400).json({ error: "Please provide a topic (at least 2 letters)." });
       }
-      const tutorial = await generateTutorial(topic.trim());
+      const tutorial = await generateTutorial(topic.trim(), normalizeLanguage(language));
       const saved = await storage.createAiTutorial({
         userId: req.session.userId!,
         topic: topic.trim(),
@@ -235,11 +233,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ===== Voice command AI (text transcript -> LLM intent router) =====
   app.post("/api/voice/intent", async (req, res) => {
     try {
-      const { transcript } = req.body;
+      const { transcript, language } = req.body;
       if (!transcript || typeof transcript !== "string") {
         return res.status(400).json({ error: "transcript is required" });
       }
-      const intent = await routeIntent(transcript);
+      const intent = await routeIntent(transcript, normalizeLanguage(language));
       res.json({ intent });
     } catch (error) {
       console.error("Voice intent error:", error);
@@ -571,19 +569,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Username and password are required" });
       }
 
-      let user = await storage.getUserByUsername(username);
-      if (!user) {
-        const hashed = await hashPassword(password);
-        user = await storage.createUser({
-          username,
-          password: hashed,
-          language: "en",
-          audioEnabled: true,
-        });
-        await seedForNewUser(user.id);
-      } else {
-        const hashed = await hashPassword(password);
-        await storage.updateUser(user.id, { password: hashed });
+      const user = await storage.getUserByUsername(username);
+      if (!user || !(await verifyPassword(password, user.password))) {
+        return res.status(401).json({ error: "Invalid username or password" });
       }
 
       req.session.userId = user.id;
@@ -746,10 +734,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { appName, completed } = req.body;
       if (!appName) return res.status(400).json({ error: "appName is required" });
 
+      const existing = await db
+        .select()
+        .from(learningProgressTable)
+        .where(
+          and(
+            eq(learningProgressTable.userId, req.session.userId!),
+            eq(learningProgressTable.appName, appName),
+          ),
+        );
+
+      if (existing[0]) {
+        const progress = await storage.updateLearningProgress(existing[0].id, {
+          completed: completed || false,
+          completedAt: completed ? (existing[0].completedAt ?? new Date()) : null,
+        });
+        return res.json(progress);
+      }
+
       const progress = await storage.createLearningProgress({
         userId: req.session.userId!,
         appName,
         completed: completed || false,
+        completedAt: completed ? new Date() : null,
       });
       res.status(201).json(progress);
     } catch (error) {
@@ -994,6 +1001,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         weight: weight || null,
         notes: notes || null,
       });
+      if (report.heartRate != null || report.bloodOxygen != null) {
+        await storage.createHealthMetrics({
+          userId: req.session.userId!,
+          heartRate: report.heartRate ?? null,
+          steps: null,
+          bloodOxygen: report.bloodOxygen ?? null,
+          sleepQuality: null,
+        });
+      }
       res.status(201).json(report);
     } catch (err) {
       console.error("Create health report error:", err);

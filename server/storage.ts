@@ -108,6 +108,27 @@ export interface IStorage {
     overall: number;
     streak: number;
     completedToday: number;
+    totalCourses: number;
+    completedCourses: number;
+    alreadyRead: number;
+    quizAverage: number;
+    currentCourse: {
+      id: string;
+      title: string;
+      source: "ai" | "builtin";
+      completedSteps: number;
+      totalSteps: number;
+      percent: number;
+    } | null;
+    dailyTasksCompleted: number;
+    dailyTasksGoal: number;
+    components: {
+      completion: { percent: number; points: number; max: number };
+      current: { percent: number; points: number; max: number };
+      reading: { percent: number; points: number; max: number };
+      daily: { percent: number; points: number; max: number };
+    };
+    score: { points: number; max: number; percent: number };
   }>;
 }
 
@@ -540,17 +561,106 @@ export class DbStorage implements IStorage {
     return (result as any).affectedRows > 0;
   }
 
-  // ===== Learning Score (LeetCode-style aggregate) =====
-  //   today  = tutorials fully completed (quiz attempted) today
-  //   daily  = total distinct tutorials completed in the last 7 days
-  //   overall = lifetime completed tutorials
+  // ===== Learning Score =====
+  //   today  = courses finished today (AI tutorials + built-in courses)
+  //   daily  = courses finished in the last 7 days
+  //   overall = lifetime completed courses
   //   streak = consecutive days (up to today) with at least one completion
+  //   score  = weighted points: completion 40 + current 20 + reading 20 + daily 20
   async getLearningScore(userId: string) {
-    const all = await db
-      .select()
-      .from(aiTutorialsTable)
-      .where(eq(aiTutorialsTable.userId, userId));
-    const completed = all.filter((t) => t.completedAt);
+    const BUILT_IN_COURSES = ["whatsapp", "youtube", "email", "facebook", "chrome"] as const;
+    type BuiltInKey = (typeof BUILT_IN_COURSES)[number];
+
+    const builtInKey = (name: string): BuiltInKey | null => {
+      const value = name.trim().toLowerCase();
+      if (value.includes("whatsapp")) return "whatsapp";
+      if (value.includes("youtube")) return "youtube";
+      if (value.includes("email") || value.includes("gmail")) return "email";
+      if (value.includes("facebook")) return "facebook";
+      if (value.includes("chrome")) return "chrome";
+      return null;
+    };
+
+    const [tutorials, progressRows, stepRows] = await Promise.all([
+      db.select().from(aiTutorialsTable).where(eq(aiTutorialsTable.userId, userId)),
+      db.select().from(learningProgressTable).where(eq(learningProgressTable.userId, userId)),
+      db
+        .select()
+        .from(tutorialStepProgressTable)
+        .where(eq(tutorialStepProgressTable.userId, userId)),
+    ]);
+
+    const completedTutorials = tutorials.filter((t) => t.completedAt);
+    const incompleteTutorials = tutorials
+      .filter((t) => !t.completedAt)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const completedBuiltIns = new Set<BuiltInKey>();
+    for (const row of progressRows) {
+      if (!row.completed) continue;
+      const key = builtInKey(row.appName);
+      if (key) completedBuiltIns.add(key);
+    }
+
+    const totalCourses = BUILT_IN_COURSES.length + tutorials.length;
+    const completedCourses = completedBuiltIns.size + completedTutorials.length;
+
+    const stepCounts = new Map<string, number>();
+    for (const row of stepRows) {
+      stepCounts.set(row.tutorialId, (stepCounts.get(row.tutorialId) ?? 0) + 1);
+    }
+
+    let currentCourse: {
+      id: string;
+      title: string;
+      source: "ai" | "builtin";
+      completedSteps: number;
+      totalSteps: number;
+      percent: number;
+    } | null = null;
+
+    const activeTutorial = incompleteTutorials[0];
+    if (activeTutorial) {
+      const completedSteps = stepCounts.get(activeTutorial.id) ?? 0;
+      const totalSteps = Array.isArray(activeTutorial.steps) ? activeTutorial.steps.length : 0;
+      const percent =
+        totalSteps > 0 ? Math.min(100, Math.round((completedSteps / totalSteps) * 100)) : 0;
+      currentCourse = {
+        id: activeTutorial.id,
+        title: activeTutorial.topic,
+        source: "ai",
+        completedSteps,
+        totalSteps,
+        percent,
+      };
+    } else {
+      const activeBuiltIn = progressRows.find(
+        (row) => !row.completed && builtInKey(row.appName) !== null,
+      );
+      if (activeBuiltIn) {
+        currentCourse = {
+          id: activeBuiltIn.id,
+          title: activeBuiltIn.appName,
+          source: "builtin",
+          completedSteps: 0,
+          totalSteps: 0,
+          percent: 0,
+        };
+      }
+    }
+
+    const scoredTutorials = completedTutorials.filter((t) => Number(t.total ?? 0) > 0);
+    const quizAverage =
+      scoredTutorials.length > 0
+        ? Math.round(
+            scoredTutorials.reduce(
+              (sum, t) => sum + (Number(t.score ?? 0) / Number(t.total)) * 100,
+              0,
+            ) / scoredTutorials.length,
+          )
+        : completedCourses > 0
+          ? 100
+          : 0;
 
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
@@ -558,17 +668,38 @@ export class DbStorage implements IStorage {
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
     sevenDaysAgo.setHours(0, 0, 0, 0);
 
-    const today = completed.filter((t) => new Date(t.completedAt!) >= startOfToday).length;
-    const daily = completed.filter((t) => new Date(t.completedAt!) >= sevenDaysAgo).length;
-    const overall = completed.length;
+    const completedBuiltInToday = new Set<BuiltInKey>();
+    const completedBuiltInsLast7 = new Set<BuiltInKey>();
+    for (const row of progressRows) {
+      if (!row.completed || !row.completedAt) continue;
+      const key = builtInKey(row.appName);
+      if (!key) continue;
+      const at = new Date(row.completedAt);
+      if (at >= startOfToday) completedBuiltInToday.add(key);
+      if (at >= sevenDaysAgo) completedBuiltInsLast7.add(key);
+    }
 
-    // Streak: walk back from today, count consecutive days with >=1 completion
+    const completedAiToday = completedTutorials.filter(
+      (t) => new Date(t.completedAt!) >= startOfToday,
+    ).length;
+    const today = completedAiToday + completedBuiltInToday.size;
+    const daily =
+      completedTutorials.filter((t) => new Date(t.completedAt!) >= sevenDaysAgo).length +
+      completedBuiltInsLast7.size;
+    const overall = completedCourses;
+
     const daysWithCompletion = new Set<string>();
-    completed.forEach((t) => {
-      const d = new Date(t.completedAt!);
+    const addCompletionDay = (value: Date | string | null) => {
+      if (!value) return;
+      const d = new Date(value);
       d.setHours(0, 0, 0, 0);
       daysWithCompletion.add(d.toISOString().slice(0, 10));
+    };
+    completedTutorials.forEach((t) => addCompletionDay(t.completedAt));
+    progressRows.forEach((row) => {
+      if (row.completed) addCompletionDay(row.completedAt);
     });
+
     let streak = 0;
     const cursor = new Date();
     cursor.setHours(0, 0, 0, 0);
@@ -577,7 +708,51 @@ export class DbStorage implements IStorage {
       cursor.setDate(cursor.getDate() - 1);
     }
 
-    return { today, daily, overall, streak, completedToday: today };
+    const completionPercent =
+      totalCourses > 0 ? Math.round((completedCourses / totalCourses) * 100) : 0;
+    const currentPercent = currentCourse
+      ? currentCourse.percent
+      : totalCourses > 0 && completedCourses >= totalCourses
+        ? 100
+        : 0;
+    const readingPercent = quizAverage;
+    const dailyTasksGoal = 1;
+    const dailyTasksCompleted = today;
+    const dailyPercent = Math.min(
+      100,
+      Math.round((dailyTasksCompleted / dailyTasksGoal) * 100),
+    );
+
+    const completionPoints = Math.round(completionPercent * 0.4);
+    const currentPoints = Math.round(currentPercent * 0.2);
+    const readingPoints = Math.round(readingPercent * 0.2);
+    const dailyPoints = Math.round(dailyPercent * 0.2);
+    const points = Math.min(
+      100,
+      completionPoints + currentPoints + readingPoints + dailyPoints,
+    );
+
+    return {
+      today,
+      daily,
+      overall,
+      streak,
+      completedToday: today,
+      totalCourses,
+      completedCourses,
+      alreadyRead: completedCourses,
+      quizAverage,
+      currentCourse,
+      dailyTasksCompleted,
+      dailyTasksGoal,
+      components: {
+        completion: { percent: completionPercent, points: completionPoints, max: 40 },
+        current: { percent: currentPercent, points: currentPoints, max: 20 },
+        reading: { percent: readingPercent, points: readingPoints, max: 20 },
+        daily: { percent: dailyPercent, points: dailyPoints, max: 20 },
+      },
+      score: { points, max: 100, percent: points },
+    };
   }
 }
 

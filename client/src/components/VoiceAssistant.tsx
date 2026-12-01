@@ -72,7 +72,7 @@ const ACTIONABLE_INTENTS = new Set<IntentName>([
 export default function VoiceAssistant() {
   const [, setLocation] = useLocation();
   const { isAuthenticated, isLoading } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const speak = useSpeak();
   const listen = useListenOnce();
 
@@ -86,12 +86,11 @@ export default function VoiceAssistant() {
 
   useEffect(() => {
     if (open && isAuthenticated) {
-      const greeting =
-        "Hi! I am your voice assistant. Tell me things like 'add a reminder to call my daughter at 6 PM', 'set a timer for 10 minutes', 'mark this step as done', 'log a glass of water', or 'open the WhatsApp tutorial'.";
+      const greeting = t("voice.greeting");
       setReply(greeting);
       speak(greeting);
     }
-  }, [open, isAuthenticated, speak]);
+  }, [open, isAuthenticated, speak, t]);
 
   async function handleListen() {
     if (listening) {
@@ -110,7 +109,7 @@ export default function VoiceAssistant() {
       setListening(false);
       setTranscript(text);
       if (!text.trim()) {
-        const m = "I did not hear anything. Please try again.";
+        const m = t("voice.notHeard");
         setReply(m);
         speak(m);
         return;
@@ -118,9 +117,8 @@ export default function VoiceAssistant() {
       await runIntent(text);
     } catch (err) {
       setListening(false);
-      const message = err instanceof Error ? err.message : "Voice failed";
-      setError(message);
-      speak("Sorry, I could not understand the audio. Please try again.");
+      setError(err instanceof Error ? err.message : t("voice.voiceFailed"));
+      speak(t("voice.wentWrong"));
     }
   }
 
@@ -131,10 +129,10 @@ export default function VoiceAssistant() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ transcript: text }),
+        body: JSON.stringify({ transcript: text, language }),
       });
       if (!res.ok) {
-        const m = "I am having trouble reaching the assistant right now.";
+        const m = t("voice.trouble");
         setReply(m);
         speak(m);
         return;
@@ -146,7 +144,7 @@ export default function VoiceAssistant() {
       await handleIntent(intent);
     } catch (err) {
       console.error(err);
-      const m = "Sorry, something went wrong. Please try again.";
+      const m = t("voice.wentWrong");
       setReply(m);
       speak(m);
     } finally {
@@ -167,8 +165,11 @@ export default function VoiceAssistant() {
           const data = await res.json();
           if (intent.intent === "mark_step_complete" && data.ok) {
             const followUp = data.ok
-              ? `Step ${data.stepIndex + 1} marked done. You have completed ${data.stepIndex + 1} of ${data.tutorial?.steps?.length || "?"} steps.`
-              : "All steps in this tutorial are already complete.";
+              ? t("voice.stepMarked", {
+                  step: data.stepIndex + 1,
+                  total: data.tutorial?.steps?.length || "?",
+                })
+              : t("voice.allStepsDone");
             setReply(followUp);
             speak(followUp);
             return;
@@ -176,8 +177,8 @@ export default function VoiceAssistant() {
           if (intent.intent === "read_progress" && data.ok) {
             const summary =
               data.progress && data.progress.length > 0
-                ? `You have ${data.progress.length} saved tutorials. Say 'open learning' to see them.`
-                : "You have no saved tutorials yet. Say 'teach me how to take a screenshot' to start one.";
+                ? t("voice.savedTutorials", { count: data.progress.length })
+                : t("voice.noTutorials");
             setReply(summary);
             speak(summary);
             return;
@@ -194,13 +195,13 @@ export default function VoiceAssistant() {
         setLocation(`/tutorial/${APP_TO_ROUTE[app]}`);
       } else if (intent.params.topic) {
         const topic = intent.params.topic;
-        setReply(`Creating a fresh AI tutorial on ${topic} for you.`);
-        speak(`Creating a fresh AI tutorial on ${topic} for you.`);
+        setReply(t("voice.creatingTutorial", { topic }));
+        speak(t("voice.creatingTutorial", { topic }));
         const r = await fetch("/api/tutorials/ai", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ topic }),
+          body: JSON.stringify({ topic, language }),
         });
         if (r.ok) {
           const data = await r.json();
@@ -255,14 +256,14 @@ export default function VoiceAssistant() {
       return;
     }
     if (intent.intent === "take_quiz") {
-      const topic = intent.params.topic || "general knowledge";
-      setReply(`Starting an AI quiz on ${topic}.`);
-      speak(`Starting an AI quiz on ${topic}.`);
+      const topic = intent.params.topic || t("voice.generalKnowledge");
+      setReply(t("voice.startingQuiz", { topic }));
+      speak(t("voice.startingQuiz", { topic }));
       const r = await fetch("/api/tutorials/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ topic }),
+        body: JSON.stringify({ topic, language }),
       });
       if (r.ok) {
         const data = await r.json();
@@ -287,7 +288,7 @@ export default function VoiceAssistant() {
         type="button"
         onClick={() => setLocation("/auth")}
         data-testid="button-voice-signin"
-        aria-label="Sign in to use voice assistant"
+        aria-label={t("voice.signIn")}
         className={cn(
           "fixed bottom-24 right-6 z-50 h-16 w-16 rounded-full shadow-xl flex items-center justify-center",
           "bg-gradient-to-br from-gray-500 to-gray-700 text-white",
@@ -305,7 +306,7 @@ export default function VoiceAssistant() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         data-testid="button-voice-orb"
-        aria-label="Voice assistant"
+        aria-label={t("voice.open")}
         className={cn(
           "fixed bottom-24 right-6 z-50 h-16 w-16 rounded-full shadow-xl flex items-center justify-center",
           "bg-gradient-to-br from-blue-500 to-indigo-600 text-white",
@@ -323,11 +324,11 @@ export default function VoiceAssistant() {
         >
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-xl font-semibold flex items-center gap-2">
-              <Volume2 className="h-5 w-5" /> Voice Assistant
+              <Volume2 className="h-5 w-5" /> {t("voice.title")}
             </h3>
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t("voice.close")}
               className="text-muted-foreground hover:text-foreground"
               onClick={() => setOpen(false)}
             >
@@ -335,22 +336,21 @@ export default function VoiceAssistant() {
             </button>
           </div>
           <p className="text-sm text-muted-foreground mb-4">
-            Try: <em>"add medication for blood pressure at 9 am"</em>, <em>"set a timer for 10 minutes"</em>,
-            <em> "mark this step as done"</em>, <em>"log a glass of water"</em>, <em>"open WhatsApp tutorial"</em>.
+            {t("voice.tryExamples")}
           </p>
           <div className="min-h-[80px] rounded-lg border bg-muted/40 p-3 mb-3 text-base">
             {transcript && (
               <p className="text-muted-foreground">
-                <strong>You:</strong> {transcript}
+                <strong>{t("voice.you")}:</strong> {transcript}
               </p>
             )}
             {reply && (
               <p className="mt-2">
-                <strong>Assistant:</strong> {reply}
+                <strong>{t("voice.assistant")}:</strong> {reply}
               </p>
             )}
             {!transcript && !reply && (
-              <p className="text-muted-foreground">Tap the mic to speak.</p>
+              <p className="text-muted-foreground">{t("voice.tapMic")}</p>
             )}
             {error && <p className="mt-2 text-red-600">{error}</p>}
           </div>
@@ -364,24 +364,24 @@ export default function VoiceAssistant() {
             >
               {thinking ? (
                 <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Thinking...
+                  <Loader2 className="mr-2 h-5 w-5 animate-spin" /> {t("voice.thinking")}
                 </>
               ) : listening ? (
                 <>
-                  <MicOff className="mr-2 h-5 w-5" /> Stop
+                  <MicOff className="mr-2 h-5 w-5" /> {t("voice.stop")}
                 </>
               ) : (
                 <>
-                  <Mic className="mr-2 h-5 w-5" /> Speak
+                  <Mic className="mr-2 h-5 w-5" /> {t("voice.speak")}
                 </>
               )}
             </Button>
             <Button size="lg" variant="outline" onClick={() => setOpen(false)}>
-              Close
+              {t("voice.close")}
             </Button>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Tip: works best in Chrome and Edge. Your voice is processed securely.
+            {t("voice.tip")}
           </p>
         </div>
       )}

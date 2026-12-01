@@ -26,11 +26,12 @@ import {
   Bell,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
-import smartwatchImage from "@assets/generated_images/smartwatch_health_display.png";
+import HealthPage from "@/pages/HealthPage";
 
 interface HealthMetrics {
   id: string;
@@ -94,7 +95,7 @@ const REMINDER_ICONS: Record<string, typeof Pill> = {
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, logout } = useAuth();
 
   const [health, setHealth] = useState<HealthMetrics | null>(null);
@@ -154,28 +155,28 @@ export default function Dashboard() {
   const healthMetrics = [
     {
       icon: Heart,
-      label: "Heart Rate",
+      label: t("dashboard.heartRate"),
       value: health?.heartRate ? String(health.heartRate) : "—",
-      unit: "bpm",
+      unit: t("common.bpm"),
       status: health?.heartRate && health.heartRate < 100 ? "good" : "monitor",
     },
     {
       icon: Activity,
-      label: "Steps Today",
+      label: t("common.steps"),
       value: health?.steps ? health.steps.toLocaleString() : "—",
-      unit: "steps",
+      unit: t("dashboard.stepsUnit"),
       status: health?.steps && health.steps > 1000 ? "good" : "monitor",
     },
     {
       icon: TrendingUp,
-      label: "Blood Oxygen",
+      label: t("dashboard.bloodOxygen"),
       value: health?.bloodOxygen ? String(health.bloodOxygen) : "—",
-      unit: "%",
+      unit: t("common.percent"),
       status: health?.bloodOxygen && health.bloodOxygen >= 95 ? "good" : "monitor",
     },
     {
       icon: Clock,
-      label: "Sleep Quality",
+      label: t("dashboard.sleepQuality"),
       value: health?.sleepQuality ?? "—",
       unit: "",
       status: "good",
@@ -204,6 +205,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-3">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
             <Button
               variant="ghost"
               size="lg"
@@ -257,7 +259,7 @@ export default function Dashboard() {
                       className="text-base px-4 py-2 bg-secondary text-secondary-foreground"
                       data-testid="badge-watch-status"
                     >
-                      {health ? t("dashboard.active") : "No data yet"}
+                      {health ? t("dashboard.active") : t("dashboard.notConnected")}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -275,9 +277,11 @@ export default function Dashboard() {
                             variant={metric.status === "good" ? "default" : "secondary"}
                             className="text-sm"
                           >
-                            {metric.status === "good"
-                              ? t("dashboard.good")
-                              : t("dashboard.monitor")}
+                            {metric.value === "—"
+                              ? t("dashboard.noReading")
+                              : metric.status === "good"
+                                ? t("dashboard.good")
+                                : t("dashboard.monitor")}
                           </Badge>
                         </div>
                         <CardDescription className="text-base">{metric.label}</CardDescription>
@@ -296,58 +300,60 @@ export default function Dashboard() {
               </div>
 
               <div>
-                <h2 className="text-3xl font-bold mb-6">Learning Score</h2>
+                <h2 className="text-3xl font-bold mb-6">{t("dashboard.learningScore")}</h2>
                 <p className="text-base text-muted-foreground mb-4">
-                  Track what you learned today, this week, and overall — just like a coding streak.
+                  {t("dashboard.learningScoreDesc")}
                 </p>
                 <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                   <Card className="border-2" data-testid="card-score-today">
                     <CardHeader className="pb-2">
                       <div className="flex items-center gap-2">
                         <Sparkles className="h-6 w-6 text-primary" />
-                        <CardDescription className="text-base">Today</CardDescription>
+                        <CardDescription className="text-base">{t("dashboard.today")}</CardDescription>
                       </div>
                     </CardHeader>
                     <CardContent>
                       <p className="text-4xl font-bold">{learningScore?.today ?? 0}</p>
-                      <p className="text-sm text-muted-foreground mt-1">tutorials finished today</p>
+                      <p className="text-sm text-muted-foreground mt-1">{t("dashboard.tutorialsToday")}</p>
                     </CardContent>
                   </Card>
                   <Card className="border-2" data-testid="card-score-daily">
                     <CardHeader className="pb-2">
                       <div className="flex items-center gap-2">
                         <Calendar className="h-6 w-6 text-secondary" />
-                        <CardDescription className="text-base">This week (7 days)</CardDescription>
+                        <CardDescription className="text-base">{t("dashboard.thisWeek")}</CardDescription>
                       </div>
                     </CardHeader>
                     <CardContent>
                       <p className="text-4xl font-bold">{learningScore?.daily ?? 0}</p>
-                      <p className="text-sm text-muted-foreground mt-1">tutorials in the last 7 days</p>
+                      <p className="text-sm text-muted-foreground mt-1">{t("dashboard.tutorialsWeek")}</p>
                     </CardContent>
                   </Card>
                   <Card className="border-2" data-testid="card-score-overall">
                     <CardHeader className="pb-2">
                       <div className="flex items-center gap-2">
                         <Trophy className="h-6 w-6 text-yellow-600" />
-                        <CardDescription className="text-base">Overall</CardDescription>
+                        <CardDescription className="text-base">{t("dashboard.overall")}</CardDescription>
                       </div>
                     </CardHeader>
                     <CardContent>
                       <p className="text-4xl font-bold">{learningScore?.overall ?? 0}</p>
-                      <p className="text-sm text-muted-foreground mt-1">tutorials finished in total</p>
+                      <p className="text-sm text-muted-foreground mt-1">{t("dashboard.tutorialsTotal")}</p>
                     </CardContent>
                   </Card>
                   <Card className="border-2" data-testid="card-score-streak">
                     <CardHeader className="pb-2">
                       <div className="flex items-center gap-2">
                         <Flame className="h-6 w-6 text-orange-500" />
-                        <CardDescription className="text-base">Streak</CardDescription>
+                        <CardDescription className="text-base">{t("dashboard.streak")}</CardDescription>
                       </div>
                     </CardHeader>
                     <CardContent>
                       <p className="text-4xl font-bold">{learningScore?.streak ?? 0}</p>
                       <p className="text-sm text-muted-foreground mt-1">
-                        consecutive day{(learningScore?.streak ?? 0) === 1 ? "" : "s"} of learning
+                        {(learningScore?.streak ?? 0) === 1
+                          ? t("dashboard.consecutiveDay")
+                          : t("dashboard.consecutiveDays")}
                       </p>
                     </CardContent>
                   </Card>
@@ -355,67 +361,73 @@ export default function Dashboard() {
               </div>
 
               <div>
-                <h2 className="text-3xl font-bold mb-6">Recent AI Tutorials</h2>
+                <h2 className="text-3xl font-bold mb-6">{t("dashboard.recentTutorials")}</h2>
                 <p className="text-base text-muted-foreground mb-4">
-                  Everything you have asked the AI tutor to teach you. Open any tutorial to keep going.
+                  {t("dashboard.recentTutorialsDesc")}
                 </p>
                 {recentTutorials.length === 0 ? (
                   <Card className="border-2 border-dashed">
                     <CardContent className="py-10 text-center">
                       <Sparkles className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
-                      <p className="text-lg text-muted-foreground">No AI tutorials yet.</p>
+                      <p className="text-lg text-muted-foreground">{t("dashboard.noTutorials")}</p>
                       <p className="text-base text-muted-foreground mb-4">
-                        Ask the AI tutor about any app — Instagram, Snapchat, WhatsApp, Excel, anything.
+                        {t("dashboard.noTutorialsDesc")}
                       </p>
                       <Button
                         size="lg"
                         onClick={() => setLocation("/ai-tutor")}
                         data-testid="button-open-ai-tutor"
                       >
-                        Open AI Tutor
+                        {t("dashboard.openAiTutor")}
                         <ArrowRight className="ml-2 h-5 w-5" />
                       </Button>
                     </CardContent>
                   </Card>
                 ) : (
                   <div className="grid md:grid-cols-2 gap-4 mb-8">
-                    {recentTutorials.map((t) => (
+                    {recentTutorials.map((tutorial) => (
                       <Card
-                        key={t.id}
+                        key={tutorial.id}
                         className="hover-elevate cursor-pointer"
-                        onClick={() => setLocation(`/tutorial/ai/${t.id}`)}
-                        data-testid={`card-recent-tutorial-${t.id}`}
+                        onClick={() => setLocation(`/tutorial/ai/${tutorial.id}`)}
+                        data-testid={`card-recent-tutorial-${tutorial.id}`}
                       >
                         <CardHeader>
                           <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
-                            <CardTitle className="text-2xl">{t.topic}</CardTitle>
-                            {t.app && t.app !== "general" && (
+                            <CardTitle className="text-2xl">{tutorial.topic}</CardTitle>
+                            {tutorial.app && tutorial.app !== "general" && (
                               <Badge variant="outline" className="text-sm capitalize">
-                                {t.app}
+                                {tutorial.app}
                               </Badge>
                             )}
                           </div>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            {t.steps ? (
-                              <Badge variant="secondary">{t.steps.length} slides</Badge>
+                            {tutorial.steps ? (
+                              <Badge variant="secondary">
+                                {t("dashboard.slides", { count: tutorial.steps.length })}
+                              </Badge>
                             ) : null}
-                            {t.score != null && t.total != null ? (
-                              <Badge variant={t.score === t.total ? "default" : "secondary"}>
-                                Score {t.score}/{t.total}
+                            {tutorial.score != null && tutorial.total != null ? (
+                              <Badge variant={tutorial.score === tutorial.total ? "default" : "secondary"}>
+                                {t("dashboard.score", { score: tutorial.score, total: tutorial.total })}
                               </Badge>
                             ) : (
-                              <Badge variant="outline">In progress</Badge>
+                              <Badge variant="outline">{t("dashboard.inProgress")}</Badge>
                             )}
-                            <span>{new Date(t.createdAt).toLocaleDateString()}</span>
+                            <span>
+                              {new Date(tutorial.createdAt).toLocaleDateString(
+                                language === "te" ? "te-IN" : language === "hi" ? "hi-IN" : "en-US",
+                              )}
+                            </span>
                           </div>
                         </CardHeader>
                         <CardContent>
                           <Button
                             variant="secondary"
                             size="sm"
-                            data-testid={`button-open-tutorial-${t.id}`}
+                            data-testid={`button-open-tutorial-${tutorial.id}`}
                           >
-                            Open tutorial <ArrowRight className="ml-2 h-4 w-4" />
+                            {t("dashboard.openTutorial")} <ArrowRight className="ml-2 h-4 w-4" />
                           </Button>
                         </CardContent>
                       </Card>
@@ -425,7 +437,7 @@ export default function Dashboard() {
               </div>
 
               <div>
-                <h2 className="text-3xl font-bold mb-6">Custom Reminders</h2>
+                <h2 className="text-3xl font-bold mb-6">{t("dashboard.customReminders")}</h2>
                 <Card className="border-2">
                   <CardContent className="pt-6 flex items-center justify-between flex-wrap gap-4">
                     <div className="flex items-center gap-4">
@@ -433,9 +445,9 @@ export default function Dashboard() {
                         <Bell className="h-7 w-7 text-primary" />
                       </div>
                       <div>
-                        <p className="text-xl font-semibold">Keep your own tasks</p>
+                        <p className="text-xl font-semibold">{t("dashboard.keepTasks")}</p>
                         <p className="text-base text-muted-foreground">
-                          Add reminders for any task — call family, water plants, doctor visit, anything.
+                          {t("dashboard.keepTasksDesc")}
                         </p>
                       </div>
                     </div>
@@ -446,14 +458,14 @@ export default function Dashboard() {
                         onClick={() => setLocation("/reminders")}
                         data-testid="button-open-reminders"
                       >
-                        Open Reminders
+                        {t("dashboard.openReminders")}
                       </Button>
                       <Button
                         size="lg"
                         onClick={() => setLocation("/health")}
                         data-testid="button-open-health"
                       >
-                        Open Health
+                        {t("dashboard.openHealth")}
                       </Button>
                     </div>
                   </CardContent>
@@ -466,14 +478,14 @@ export default function Dashboard() {
                   <CardContent className="pt-6">
                     {isLoading ? (
                       <p className="text-lg text-muted-foreground text-center py-6">
-                        Loading reminders...
+                        {t("dashboard.loadingReminders")}
                       </p>
                     ) : reminders.length === 0 ? (
                       <p
                         className="text-lg text-muted-foreground text-center py-6"
                         data-testid="text-no-reminders"
                       >
-                        No reminders yet. Add some from the Smartwatch page!
+                        {t("dashboard.noReminders")}
                       </p>
                     ) : (
                       <div className="space-y-4">
@@ -527,7 +539,7 @@ export default function Dashboard() {
                                   className="h-12 px-6 text-lg"
                                   onClick={() => toggleReminder(reminder.id, false)}
                                 >
-                                  Undo
+                                  {t("dashboard.undo")}
                                 </Button>
                               )}
                             </div>
@@ -541,48 +553,7 @@ export default function Dashboard() {
             </TabsContent>
 
             <TabsContent value="health" className="space-y-8">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-3xl">{t("dashboard.aiHealthInsights")}</CardTitle>
-                  <CardDescription className="text-lg">
-                    {t("dashboard.insights")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="p-6 bg-secondary/20 rounded-lg border-2 border-secondary">
-                    <div className="flex items-start gap-4">
-                      <Activity className="h-8 w-8 text-secondary flex-shrink-0 mt-1" />
-                      <div>
-                        <h3 className="text-xl font-semibold mb-2">{t("dashboard.greatJob")}</h3>
-                        <p className="text-lg leading-relaxed text-muted-foreground">
-                          {t("dashboard.greatJobDesc")}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-6 bg-accent/20 rounded-lg border-2 border-accent">
-                    <div className="flex items-start gap-4">
-                      <Heart className="h-8 w-8 text-accent flex-shrink-0 mt-1" />
-                      <div>
-                        <h3 className="text-xl font-semibold mb-2">
-                          {t("dashboard.sleepReminder")}
-                        </h3>
-                        <p className="text-lg leading-relaxed text-muted-foreground">
-                          You've been sitting for 2 hours. Consider some gentle stretches or a
-                          short walk around your home.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <img
-                    src={smartwatchImage}
-                    alt="Smartwatch displaying health metrics"
-                    className="w-full max-w-md mx-auto rounded-lg"
-                  />
-                </CardContent>
-              </Card>
+              <HealthPage embedded />
             </TabsContent>
 
             <TabsContent value="learning" className="space-y-8">

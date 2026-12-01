@@ -5,11 +5,12 @@ import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Send, Mic, MicOff, Volume2, ArrowLeft, User, Save, History, Sparkles, ArrowRight, BookOpen } from "lucide-react";
+import { Send, Mic, MicOff, Volume2, ArrowLeft, User, Save, History, Sparkles, ArrowRight, BookOpen, Plus } from "lucide-react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSpeak } from "@/lib/speech";
 import { useAuth } from "@/contexts/AuthContext";
+import { SettingsButton } from "@/components/SettingsButton";
 import aiAssistantIcon from "@assets/generated_images/friendly_ai_assistant_icon.png";
 
 type Message = {
@@ -97,13 +98,14 @@ export default function AITutorBot() {
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(true);
   const [isMicEnabled, setIsMicEnabled] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [conversationTitle, setConversationTitle] = useState("New Learning Session");
+  const [conversationTitle, setConversationTitle] = useState(() => t("aiTutor.newSession"));
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [thinkingPhase, setThinkingPhase] = useState(0);
   const [thinkingSeconds, setThinkingSeconds] = useState(0);
   const [pendingQuestion, setPendingQuestion] = useState<string>("");
   const recognitionRef = useRef<any>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const didLoadHistoryRef = useRef(false);
 
   const LANG_TO_BCP47: Record<string, string> = { en: "en-US", te: "te-IN", hi: "hi-IN" };
 
@@ -158,7 +160,7 @@ export default function AITutorBot() {
         console.error("Speech recognition error:", event.error);
         setIsListening(false);
         if (event.error === "not-allowed") {
-          alert("Microphone permission denied. Please allow microphone access in your browser settings.");
+          alert(t("aiTutor.micDenied"));
         }
       };
 
@@ -168,7 +170,7 @@ export default function AITutorBot() {
 
       recognitionRef.current = recognitionInstance;
     }
-  }, [language]);
+  }, [language, t]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -185,6 +187,119 @@ export default function AITutorBot() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || didLoadHistoryRef.current) return;
+    didLoadHistoryRef.current = true;
+
+    const loadConversation = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const requestedId = params.get("id");
+        const targetId =
+          requestedId ||
+          (await fetch("/api/conversations", { credentials: "include" })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((list) => {
+              if (!Array.isArray(list) || list.length === 0) return null;
+              const lastActivity = (conversation: any) => {
+                const msgs = Array.isArray(conversation.messages) ? conversation.messages : [];
+                const times = msgs
+                  .map((m: any) => new Date(m.timestamp || conversation.createdAt).getTime())
+                  .filter((n: number) => Number.isFinite(n));
+                return times.length > 0
+                  ? Math.max(...times)
+                  : new Date(conversation.createdAt).getTime() || 0;
+              };
+              const latest = [...list].sort((a, b) => lastActivity(b) - lastActivity(a))[0];
+              return latest?.id ?? null;
+            }));
+
+        if (!targetId) return;
+
+        const res = await fetch(`/api/conversations/${targetId}`, { credentials: "include" });
+        if (!res.ok) return;
+        const conversation = await res.json();
+        if (!conversation) return;
+
+        setConversationId(conversation.id);
+        setConversationTitle(conversation.title || t("aiTutor.sessionFallback"));
+        const loaded: Message[] = Array.isArray(conversation.messages)
+          ? conversation.messages
+              .filter((m: any) => m && (m.role === "user" || m.role === "assistant"))
+              .map((m: any) => ({
+                role: m.role,
+                content: String(m.content ?? ""),
+                timestamp: m.timestamp ? new Date(m.timestamp) : new Date(),
+              }))
+          : [];
+        if (loaded.length > 0) {
+          setMessages(loaded);
+        }
+      } catch (err) {
+        console.error("Failed to load previous chat:", err);
+      }
+    };
+
+    void loadConversation();
+  }, [isAuthenticated, t]);
+
+  const persistConversation = useCallback(
+    async (nextMessages: Message[], title: string) => {
+      if (!isAuthenticated) return;
+      const topic =
+        nextMessages.find((m) => m.role === "user")?.content.slice(0, 60) || null;
+      const payload = {
+        title: title.trim() || t("aiTutor.sessionFallback"),
+        topic,
+        messages: nextMessages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          timestamp: m.timestamp.toISOString(),
+        })),
+      };
+
+      try {
+        if (conversationId) {
+          await fetch(`/api/conversations/${conversationId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          const res = await fetch("/api/conversations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) {
+            const created = await res.json();
+            setConversationId(created.id);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to save conversation:", err);
+      }
+    },
+    [conversationId, isAuthenticated, t],
+  );
+
+  const startNewChat = useCallback(() => {
+    setMessages([
+      {
+        role: "assistant",
+        content: t("aiTutor.greeting"),
+        timestamp: new Date(),
+      },
+    ]);
+    setConversationId(null);
+    setConversationTitle(t("aiTutor.newSession"));
+    setInputValue("");
+    setPendingQuestion("");
+    setLocation("/ai-tutor");
+  }, [t, setLocation]);
 
   const handleSend = useCallback(async () => {
     if (!inputValue.trim() || isLoading) return;
@@ -214,18 +329,18 @@ export default function AITutorBot() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ topic }),
+          body: JSON.stringify({ topic, language }),
         });
         if (tutRes.ok) {
           const tutData = await tutRes.json();
-          const t = tutData.tutorial;
+          const tut = tutData.tutorial;
           tutorialCard = {
-            id: t?.id ?? null,
-            topic: t?.topic ?? topic,
-            app: t?.app ?? null,
-            stepsCount: Array.isArray(t?.steps) ? t.steps.length : 0,
-            quizCount: Array.isArray(t?.quiz) ? t.quiz.length : 0,
-            intro: t?.intro ?? "",
+            id: tut?.id ?? null,
+            topic: tut?.topic ?? topic,
+            app: tut?.app ?? null,
+            stepsCount: Array.isArray(tut?.steps) ? tut.steps.length : 0,
+            quizCount: Array.isArray(tut?.quiz) ? tut.quiz.length : 0,
+            intro: tut?.intro ?? "",
           };
         }
       } catch (err) {
@@ -249,6 +364,7 @@ export default function AITutorBot() {
         body: JSON.stringify({
           message: messageToSend,
           conversationHistory: conversationHistory,
+          language,
         }),
       });
 
@@ -263,7 +379,16 @@ export default function AITutorBot() {
         timestamp: new Date(),
         tutorialCard,
       };
-      setMessages((prev) => [...prev, aiMessage]);
+      const nextMessages = [...messages, userMessage, aiMessage];
+      setMessages(nextMessages);
+      const autoTitle =
+        conversationTitle === t("aiTutor.newSession") || !conversationTitle.trim()
+          ? messageToSend.trim().slice(0, 60)
+          : conversationTitle;
+      if (autoTitle !== conversationTitle) {
+        setConversationTitle(autoTitle);
+      }
+      await persistConversation(nextMessages, autoTitle);
       if (isVoiceEnabled && data.response) {
         handleTextToSpeech(data.response);
       }
@@ -280,12 +405,12 @@ export default function AITutorBot() {
       setIsLoading(false);
       setPendingQuestion("");
     }
-  }, [inputValue, isLoading, messages, isVoiceEnabled, t, isAuthenticated]);
+  }, [inputValue, isLoading, messages, isVoiceEnabled, t, isAuthenticated, conversationTitle, persistConversation]);
 
   const handleVoice = useCallback(() => {
     // Don't allow voice input if mic is disabled
     if (!isMicEnabled) {
-      alert("Microphone is currently disabled. Please enable it in the header to use voice input.");
+      alert(t("aiTutor.micDisabled"));
       return;
     }
 
@@ -295,7 +420,7 @@ export default function AITutorBot() {
     }
 
     if (!recognitionRef.current) {
-      alert("Voice recognition is not supported in your browser. Please use Chrome or Edge.");
+      alert(t("aiTutor.voiceUnsupported"));
       return;
     }
 
@@ -309,14 +434,15 @@ export default function AITutorBot() {
       }
     } else {
       try {
+        recognitionRef.current.lang = LANG_TO_BCP47[language] || "en-US";
         recognitionRef.current.start();
         setIsListening(true);
       } catch (e) {
         console.error("Error starting recognition:", e);
-        alert("Could not start voice recognition. Please make sure microphone permissions are granted.");
+        alert(t("aiTutor.micStartFailed"));
       }
     }
-  }, [isListening, isMicEnabled, initializeSpeechRecognition]);
+  }, [isListening, isMicEnabled, initializeSpeechRecognition, t, language]);
 
   const handleTextToSpeech = useCallback(
     (text: string) => {
@@ -342,13 +468,13 @@ export default function AITutorBot() {
 
   const saveConversation = useCallback(async () => {
     if (messages.length <= 1) {
-      alert("Please have a conversation first before saving!");
+      alert(t("aiTutor.saveFirst"));
       return;
     }
 
     setIsSaving(true);
     try {
-      const topic = messages.length > 1 ? messages[1].content.substring(0, 50) : "Learning";
+      const topic = messages.length > 1 ? messages[1].content.substring(0, 50) : t("aiTutor.defaultTopic");
       
       if (conversationId) {
         // Update existing conversation
@@ -362,14 +488,15 @@ export default function AITutorBot() {
             messages: messages.map((m) => ({
               role: m.role,
               content: m.content,
+              timestamp: m.timestamp.toISOString(),
             })),
           }),
         });
 
         if (response.ok) {
-          alert("Conversation updated!");
+          alert(t("aiTutor.updated"));
         } else if (response.status === 401) {
-          alert("Please sign in to save conversations.");
+          alert(t("aiTutor.signInSave"));
         }
       } else {
         // Create new conversation
@@ -383,6 +510,7 @@ export default function AITutorBot() {
             messages: messages.map((m) => ({
               role: m.role,
               content: m.content,
+              timestamp: m.timestamp.toISOString(),
             })),
           }),
         });
@@ -390,18 +518,18 @@ export default function AITutorBot() {
         if (response.ok) {
           const data = await response.json();
           setConversationId(data.id);
-          alert("Conversation saved successfully!");
+          alert(t("aiTutor.saved"));
         } else if (response.status === 401) {
-          alert("Please sign in to save conversations.");
+          alert(t("aiTutor.signInSave"));
         }
       }
     } catch (error) {
       console.error("Error saving conversation:", error);
-      alert("Failed to save conversation");
+      alert(t("aiTutor.saveFailed"));
     } finally {
       setIsSaving(false);
     }
-  }, [messages, conversationId, conversationTitle]);
+  }, [messages, conversationId, conversationTitle, t]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -412,7 +540,7 @@ export default function AITutorBot() {
               variant="ghost"
               size="lg"
               className="text-lg"
-              onClick={() => setLocation("/guest")}
+              onClick={() => setLocation(isAuthenticated ? "/dashboard" : "/guest")}
               data-testid="button-back"
             >
               <ArrowLeft className="mr-2 h-5 w-5" />
@@ -420,6 +548,7 @@ export default function AITutorBot() {
             </Button>
             <h1 className="text-3xl font-bold">{t("guest.chatAssistant")}</h1>
             <div className="flex gap-2">
+              <SettingsButton />
               <Button
                 variant="outline"
                 size="lg"
@@ -428,29 +557,29 @@ export default function AITutorBot() {
                 className="h-12 px-6 text-lg"
               >
                 <History className="mr-2 h-5 w-5" />
-                {t("dashboard.learningProgress")}
+                {t("aiTutor.history")}
               </Button>
               <Button
                 variant={isMicEnabled ? "default" : "outline"}
                 size="lg"
                 onClick={() => setIsMicEnabled(!isMicEnabled)}
                 data-testid="button-toggle-mic"
-                title={isMicEnabled ? "Microphone is ON" : "Microphone is OFF"}
+                title={isMicEnabled ? t("aiTutor.micOnTitle") : t("aiTutor.micOffTitle")}
                 className="h-12 px-6 text-lg"
               >
                 <Mic className="mr-2 h-5 w-5" />
-                {isMicEnabled ? "Mic ON" : "Mic OFF"}
+                {isMicEnabled ? t("aiTutor.micOn") : t("aiTutor.micOff")}
               </Button>
               <Button
                 variant={isVoiceEnabled ? "default" : "outline"}
                 size="lg"
                 onClick={() => setIsVoiceEnabled(!isVoiceEnabled)}
                 data-testid="button-toggle-voice"
-                title={isVoiceEnabled ? "AI Speech is ON" : "AI Speech is OFF"}
+                title={isVoiceEnabled ? t("aiTutor.speechOnTitle") : t("aiTutor.speechOffTitle")}
                 className="h-12 px-6 text-lg"
               >
                 <Volume2 className="mr-2 h-5 w-5" />
-                {isVoiceEnabled ? "Speech ON" : "Speech OFF"}
+                {isVoiceEnabled ? t("aiTutor.speechOn") : t("aiTutor.speechOff")}
               </Button>
             </div>
           </div>
@@ -458,10 +587,20 @@ export default function AITutorBot() {
             <Input
               value={conversationTitle}
               onChange={(e) => setConversationTitle(e.target.value)}
-              placeholder="Session title"
+              placeholder={t("aiTutor.sessionTitle")}
               className="text-lg py-2"
               data-testid="input-title"
             />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={startNewChat}
+              disabled={isLoading}
+              data-testid="button-new-chat"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {t("aiTutor.newChat")}
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -470,7 +609,7 @@ export default function AITutorBot() {
               data-testid="button-save"
             >
               <Save className="mr-2 h-4 w-4" />
-              {isSaving ? "Saving..." : "Save"}
+              {isSaving ? t("aiTutor.saving") : t("aiTutor.save")}
             </Button>
           </div>
         </div>
@@ -487,7 +626,7 @@ export default function AITutorBot() {
               >
                 {message.role === "assistant" && (
                   <Avatar className="h-14 w-14 flex-shrink-0">
-                    <AvatarImage src={aiAssistantIcon} alt="AI Tutor" />
+                    <AvatarImage src={aiAssistantIcon} alt={t("guest.chatAssistant")} />
                     <AvatarFallback>AI</AvatarFallback>
                   </Avatar>
                 )}
@@ -510,13 +649,17 @@ export default function AITutorBot() {
                     >
                       <div className="flex items-center gap-2 mb-2">
                         <BookOpen className="h-5 w-5 text-primary" />
-                        <p className="text-base font-semibold">AI Tutorial ready</p>
+                        <p className="text-base font-semibold">{t("aiTutor.tutorialReady")}</p>
                       </div>
                       <p className="text-xl font-bold mb-1">{message.tutorialCard.topic}</p>
                       <div className="flex gap-2 flex-wrap mb-2">
-                        <Badge variant="default">{message.tutorialCard.stepsCount} slides</Badge>
+                        <Badge variant="default">
+                          {t("tutorial.slidesCount", { count: message.tutorialCard.stepsCount })}
+                        </Badge>
                         {message.tutorialCard.quizCount > 0 && (
-                          <Badge variant="secondary">{message.tutorialCard.quizCount} quiz</Badge>
+                          <Badge variant="secondary">
+                            {t("learning.quiz", { count: message.tutorialCard.quizCount })}
+                          </Badge>
                         )}
                         {message.tutorialCard.app && message.tutorialCard.app !== "general" && (
                           <Badge variant="outline" className="capitalize">{message.tutorialCard.app}</Badge>
@@ -539,11 +682,11 @@ export default function AITutorBot() {
                         }}
                         data-testid={`button-open-tutorial-card-${index}`}
                       >
-                        Open tutorial <ArrowRight className="ml-2 h-4 w-4" />
+                        {t("aiTutor.openTutorial")} <ArrowRight className="ml-2 h-4 w-4" />
                       </Button>
                       {message.tutorialCard.id && (
                         <p className="text-xs text-muted-foreground mt-2">
-                          Saved to your Recent AI Tutorials on the dashboard.
+                          {t("aiTutor.savedToRecent")}
                         </p>
                       )}
                     </Card>
@@ -557,7 +700,7 @@ export default function AITutorBot() {
                       data-testid={`button-speak-${index}`}
                     >
                       <Volume2 className="h-4 w-4 mr-2" />
-                      Read Aloud
+                      {t("aiTutor.readAloud")}
                     </Button>
                   )}
                 </div>
@@ -578,7 +721,7 @@ export default function AITutorBot() {
             <Card className="border-2 border-primary bg-primary/5 p-4">
               <div className="flex items-center gap-3">
                 <Mic className="h-6 w-6 text-primary animate-pulse" />
-                <Badge className="text-base px-4 py-2">Listening... Speak now!</Badge>
+                <Badge className="text-base px-4 py-2">{t("aiTutor.listeningNow")}</Badge>
               </div>
             </Card>
           )}
@@ -588,7 +731,7 @@ export default function AITutorBot() {
               <div className="flex items-center gap-3">
                 <Volume2 className="h-6 w-6 text-secondary animate-pulse" />
                 <Badge className="text-base px-4 py-2 bg-secondary text-secondary-foreground">
-                  AI is speaking...
+                  {t("aiTutor.aiSpeaking")}
                 </Badge>
                 <Button
                   variant="destructive"
@@ -599,7 +742,7 @@ export default function AITutorBot() {
                   }}
                   data-testid="button-stop-speaking"
                 >
-                  Stop
+                  {t("aiTutor.stop")}
                 </Button>
               </div>
             </Card>
@@ -660,7 +803,7 @@ export default function AITutorBot() {
               onClick={handleVoice}
               disabled={!isMicEnabled || isLoading}
               data-testid="button-voice"
-              title={isMicEnabled ? "Click to use voice input" : "Microphone is disabled"}
+              title={isMicEnabled ? t("aiTutor.micClick") : t("aiTutor.micDisabledTitle")}
             >
               {isListening ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
             </Button>

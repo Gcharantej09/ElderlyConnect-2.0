@@ -57,12 +57,6 @@ async function hasData(userId: string): Promise<boolean> {
     .where(eq(remindersTable.userId, userId))
     .limit(1);
   if (r) return true;
-  const [h] = await db
-    .select({ id: healthMetricsTable.id })
-    .from(healthMetricsTable)
-    .where(eq(healthMetricsTable.userId, userId))
-    .limit(1);
-  if (h) return true;
   const [a] = await db
     .select({ id: achievementsTable.id })
     .from(achievementsTable)
@@ -88,7 +82,7 @@ async function resetUserData(userId: string) {
 }
 
 async function seedForUser(userId: string) {
-  console.log(`\n[2/4] Seeding reminders for user ${userId}...`);
+  console.log(`\n[2/3] Seeding reminders for user ${userId}...`);
   const reminderRows = await Promise.all([
     storage.createReminder({
       userId,
@@ -114,19 +108,7 @@ async function seedForUser(userId: string) {
   ]);
   logInserted("reminders", reminderRows);
 
-  console.log(`\n[3/4] Seeding health metrics...`);
-  const healthRows = await Promise.all([
-    storage.createHealthMetrics({
-      userId,
-      heartRate: 72,
-      steps: 5234,
-      bloodOxygen: 98,
-      sleepQuality: "7.5h",
-    }),
-  ]);
-  logInserted("health_metrics", healthRows);
-
-  console.log(`\n[4/4] Seeding achievements & learning progress...`);
+  console.log(`\n[3/3] Seeding achievements & learning progress...`);
   const [achievementRows, progressRows] = await Promise.all([
     storage.createAchievement({
       userId,
@@ -196,7 +178,7 @@ async function seed() {
   console.log(`Mode:       ${reset ? "reset + reseed" : "idempotent (skip if data exists)"}`);
   console.log("");
 
-  console.log("[1/4] Ensuring user exists...");
+  console.log("[1/3] Ensuring user exists...");
   const user = await ensureUser(username, password);
 
   const exists = await hasData(user.id);

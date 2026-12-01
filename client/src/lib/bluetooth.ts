@@ -197,14 +197,41 @@ export async function scanAndConnect(
       } else if (serviceUuid === RUNNING_SPEED_CADENCE_SERVICE) {
         try {
           const ch = await service.getCharacteristic(RSC_MEASUREMENT);
-          const value = await ch.readValue();
-          if (value.byteLength >= 4) {
-            const speed = value.getUint16(2, true) * 0.01;
-            const stepRate = value.getUint8(5);
-            onSample({ steps: Math.round(speed * 60 + stepRate * 2), recordedAt: new Date().toISOString() });
-          }
+          let sessionSteps = 0;
+          let lastAt = Date.now();
+          const listener = (ev: Event) => {
+            const target = ev.target as unknown as { value?: DataView };
+            const value = target.value;
+            if (!value || value.byteLength < 4) return;
+            const flags = value.getUint8(0);
+            const cadence = value.getUint8(3);
+            let offset = 4;
+            let strideLength: number | undefined;
+            let totalDistance: number | undefined;
+            if (flags & 0x01) {
+              if (value.byteLength < offset + 2) return;
+              strideLength = value.getUint16(offset, true) / 100;
+              offset += 2;
+            }
+            if (flags & 0x02) {
+              if (value.byteLength < offset + 4) return;
+              totalDistance = value.getUint32(offset, true) / 10;
+            }
+            const now = Date.now();
+            const elapsedSeconds = Math.max(0, (now - lastAt) / 1000);
+            lastAt = now;
+            if (strideLength && totalDistance != null && strideLength > 0) {
+              sessionSteps = Math.round(totalDistance / strideLength);
+            } else if (cadence > 0) {
+              sessionSteps += Math.round((cadence * elapsedSeconds) / 60);
+            }
+            onSample({ steps: sessionSteps, recordedAt: new Date().toISOString() });
+          };
+          ch.addEventListener("characteristicvaluechanged", listener);
+          characteristicHandlers.push({ characteristic: ch, listener });
+          await ch.startNotifications();
         } catch {
-          /* not all devices expose RSC read */
+          /* not all devices expose RSC notifications */
         }
       }
     } catch {

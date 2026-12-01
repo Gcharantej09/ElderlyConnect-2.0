@@ -5,12 +5,15 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Lock, Unlock, ShieldCheck, AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 
 export default function PrivacyEducation() {
   const [, setLocation] = useLocation();
   const { t } = useLanguage();
+  const { isAuthenticated } = useAuth();
 
   const safetyTopics = useMemo(() => [
     {
@@ -63,7 +66,7 @@ export default function PrivacyEducation() {
             variant="ghost"
             size="lg"
             className="text-lg"
-            onClick={() => setLocation("/guest")}
+            onClick={() => setLocation(isAuthenticated ? "/dashboard" : "/guest")}
             data-testid="button-back"
           >
             <ArrowLeft className="mr-2 h-5 w-5" />
@@ -73,6 +76,7 @@ export default function PrivacyEducation() {
           <div className="flex items-center gap-3">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
           </div>
         </div>
       </header>

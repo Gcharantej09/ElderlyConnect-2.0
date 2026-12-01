@@ -1,10 +1,13 @@
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { useLocation, useRoute } from "wouter";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import { TutorialSlides } from "@/components/TutorialSlides";
 import { SiWhatsapp, SiYoutube, SiGmail, SiFacebook, SiGooglechrome } from "react-icons/si";
 import { translations } from "@/data/translations";
@@ -44,10 +47,56 @@ type AITutorial = {
   quiz?: unknown[];
 };
 
+async function updateLearningProgress(appName: string, completed: boolean) {
+  try {
+    const listResponse = await fetch("/api/progress", { credentials: "include" });
+    if (!listResponse.ok) return;
+    const list = await listResponse.json();
+    const existing = Array.isArray(list)
+      ? list.find((item: { appName?: string }) => item.appName === appName)
+      : null;
+
+    if (existing?.id) {
+      if (!completed || existing.completed) return;
+      await fetch(`/api/progress/${existing.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ completed: true }),
+      });
+      return;
+    }
+
+    await fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ appName, completed }),
+    });
+  } catch {
+    // Progress tracking must never block the tutorial experience.
+  }
+}
+
 export default function TutorialViewer() {
   const [, setLocation] = useLocation();
   const [match, params] = useRoute("/tutorial/:app");
   const { language, t } = useLanguage();
+  const { isAuthenticated } = useAuth();
+  const trackedCourse = useRef<string | null>(null);
+
+  const routeKey = match && params?.app ? params.app : "";
+  const trackedTutorial =
+    routeKey && routeKey !== "ai" && routeKey !== "preview"
+      ? tutorialMetadata[routeKey as keyof typeof tutorialMetadata]
+      : undefined;
+
+  useEffect(() => {
+    if (!isAuthenticated || !trackedTutorial) return;
+    if (trackedCourse.current === trackedTutorial.name) return;
+    trackedCourse.current = trackedTutorial.name;
+    void updateLearningProgress(trackedTutorial.name, false);
+  }, [isAuthenticated, trackedTutorial?.name]);
 
   if (!match || !params?.app) {
     setLocation("/learning");
@@ -87,6 +136,7 @@ export default function TutorialViewer() {
             <div className="flex items-center gap-4">
               <LanguageSelector />
               <ThemeToggle />
+              <SettingsButton />
             </div>
           </div>
         </header>
@@ -94,15 +144,15 @@ export default function TutorialViewer() {
           <Card className="p-6 mb-6 border-2 border-primary/30 bg-gradient-to-br from-primary/5 to-indigo-500/5">
             <div className="flex items-center gap-3 mb-3">
               <Sparkles className="h-7 w-7 text-primary" />
-              <h1 className="text-3xl font-bold">AI Tutorial</h1>
+              <h1 className="text-3xl font-bold">{t("tutorial.aiTutorialTitle")}</h1>
             </div>
             <p className="text-lg text-muted-foreground">{parsed.intro}</p>
             <p className="text-sm text-muted-foreground mt-3">
-              Sign in to save this tutorial, track your progress, and take the quiz.
+              {t("tutorial.signInToSave")}
             </p>
           </Card>
           <TutorialSlides
-            appName="AI Tutorial"
+            appName={t("tutorial.aiTutorialTitle")}
             appIcon={<Sparkles className="h-16 w-16 text-primary" />}
             slides={aiSlides}
             onComplete={() => {
@@ -126,7 +176,10 @@ export default function TutorialViewer() {
   const langKey = language as keyof typeof translations;
   const slides = translations[langKey]?.slides?.[tutorial.slideKey] || [];
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
+    if (isAuthenticated) {
+      await updateLearningProgress(tutorial.name, true);
+    }
     alert(`${t("tutorial.congratulations")} ${tutorial.name} ${t("tutorial.tutorialCompleted")}`);
     setLocation("/learning");
   };
@@ -142,6 +195,7 @@ export default function TutorialViewer() {
           <div className="flex items-center gap-4">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
           </div>
         </div>
       </header>

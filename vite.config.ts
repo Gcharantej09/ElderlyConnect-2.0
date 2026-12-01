@@ -1,10 +1,27 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
+function requireFullStack(): Plugin {
+  return {
+    name: "elderlyconnect-require-fullstack",
+    configResolved(config) {
+      if (config.command === "serve" && config.configFile) {
+        console.error(
+          "\nThis project needs the Express backend and MySQL, so Vite cannot run alone.\n" +
+            "Starting only the frontend breaks login, sessions, and every /api call.\n\n" +
+            "Run this instead:  npm run dev\n",
+        );
+        process.exit(1);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    requireFullStack(),
     react(),
     runtimeErrorOverlay(),
     ...(process.env.NODE_ENV !== "production" &&

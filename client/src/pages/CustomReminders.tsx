@@ -26,6 +26,7 @@ import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import { LanguageSelector } from "@/components/LanguageSelector";
 
 type Reminder = {
@@ -39,15 +40,15 @@ type Reminder = {
 };
 
 const REMINDER_TYPES = [
-  { value: "task", label: "Task", icon: ListTodo, color: "bg-blue-500" },
-  { value: "medication", label: "Medicine", icon: Pill, color: "bg-red-500" },
-  { value: "exercise", label: "Exercise", icon: Dumbbell, color: "bg-green-500" },
-  { value: "water", label: "Drink water", icon: Droplets, color: "bg-cyan-500" },
-  { value: "meal", label: "Meal", icon: Coffee, color: "bg-amber-500" },
-  { value: "call", label: "Call someone", icon: Phone, color: "bg-purple-500" },
-  { value: "appointment", label: "Appointment", icon: Calendar, color: "bg-indigo-500" },
-  { value: "walk", label: "Walk", icon: Dumbbell, color: "bg-emerald-500" },
-  { value: "other", label: "Other", icon: Clock, color: "bg-gray-500" },
+  { value: "task", labelKey: "reminders.task", icon: ListTodo, color: "bg-blue-500" },
+  { value: "medication", labelKey: "reminders.medicine", icon: Pill, color: "bg-red-500" },
+  { value: "exercise", labelKey: "reminders.exercise", icon: Dumbbell, color: "bg-green-500" },
+  { value: "water", labelKey: "reminders.drinkWater", icon: Droplets, color: "bg-cyan-500" },
+  { value: "meal", labelKey: "reminders.meal", icon: Coffee, color: "bg-amber-500" },
+  { value: "call", labelKey: "reminders.callSomeone", icon: Phone, color: "bg-purple-500" },
+  { value: "appointment", labelKey: "reminders.appointment", icon: Calendar, color: "bg-indigo-500" },
+  { value: "walk", labelKey: "reminders.walk", icon: Dumbbell, color: "bg-emerald-500" },
+  { value: "other", labelKey: "reminders.other", icon: Clock, color: "bg-gray-500" },
 ];
 
 const TYPE_LOOKUP: Record<string, (typeof REMINDER_TYPES)[number]> = REMINDER_TYPES.reduce(
@@ -100,10 +101,10 @@ export default function CustomReminders() {
         const data = await res.json();
         setReminders(Array.isArray(data) ? data : []);
       } else {
-        setError("Could not load your reminders.");
+        setError(t("reminders.loadError"));
       }
     } catch (err) {
-      setError("Network error. Please try again.");
+      setError(t("reminders.networkError"));
     } finally {
       setLoading(false);
     }
@@ -149,7 +150,7 @@ export default function CustomReminders() {
           setReminders((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
           setFormOpen(false);
         } else {
-          setError("Could not update reminder.");
+          setError(t("reminders.updateError"));
         }
       } else {
         const res = await fetch("/api/reminders", {
@@ -168,11 +169,11 @@ export default function CustomReminders() {
           setReminders((prev) => [created, ...prev]);
           setFormOpen(false);
         } else {
-          setError("Could not save reminder.");
+          setError(t("reminders.saveError"));
         }
       }
     } catch (err) {
-      setError("Network error.");
+      setError(t("reminders.networkErrorShort"));
     } finally {
       setSubmitting(false);
     }
@@ -237,19 +238,20 @@ export default function CustomReminders() {
               data-testid="button-back"
             >
               <ArrowLeft className="mr-2 h-5 w-5" />
-              Back
+              {t("common.back")}
             </Button>
             <div className="flex items-center gap-2">
               <Bell className="h-7 w-7 text-primary" />
-              <h1 className="text-3xl font-bold">Custom Reminders</h1>
+              <h1 className="text-3xl font-bold">{t("reminders.title")}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
             <Button size="lg" onClick={openCreate} data-testid="button-add-reminder">
               <Plus className="mr-2 h-5 w-5" />
-              New Reminder
+              {t("reminders.newReminder")}
             </Button>
           </div>
         </div>
@@ -259,19 +261,19 @@ export default function CustomReminders() {
         <div className="grid md:grid-cols-3 gap-4 mb-6">
           <Card>
             <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Active</p>
+              <p className="text-sm text-muted-foreground">{t("reminders.active")}</p>
               <p className="text-4xl font-bold" data-testid="text-active-count">{activeCount}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Completed</p>
+              <p className="text-sm text-muted-foreground">{t("reminders.completed")}</p>
               <p className="text-4xl font-bold" data-testid="text-done-count">{doneCount}</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <p className="text-sm text-muted-foreground">Total</p>
+              <p className="text-sm text-muted-foreground">{t("reminders.total")}</p>
               <p className="text-4xl font-bold" data-testid="text-total-count">{reminders.length}</p>
             </CardContent>
           </Card>
@@ -283,21 +285,21 @@ export default function CustomReminders() {
             onClick={() => setFilter("all")}
             data-testid="filter-all"
           >
-            All ({reminders.length})
+            {t("reminders.all")} ({reminders.length})
           </Button>
           <Button
             variant={filter === "active" ? "default" : "outline"}
             onClick={() => setFilter("active")}
             data-testid="filter-active"
           >
-            Active ({activeCount})
+            {t("reminders.active")} ({activeCount})
           </Button>
           <Button
             variant={filter === "done" ? "default" : "outline"}
             onClick={() => setFilter("done")}
             data-testid="filter-done"
           >
-            Completed ({doneCount})
+            {t("reminders.completed")} ({doneCount})
           </Button>
         </div>
 
@@ -314,27 +316,27 @@ export default function CustomReminders() {
           <Card>
             <CardContent className="py-10 text-center">
               <Bell className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-2xl mb-2">Sign in to use reminders</p>
+              <p className="text-2xl mb-2">{t("reminders.signInTitle")}</p>
               <p className="text-base text-muted-foreground mb-4">
-                Your reminders are saved to your account.
+                {t("reminders.signInDesc")}
               </p>
-              <Button onClick={() => setLocation("/auth")}>Sign in</Button>
+              <Button onClick={() => setLocation("/auth")}>{t("common.signIn")}</Button>
             </CardContent>
           </Card>
         ) : loading ? (
           <Card>
-            <CardContent className="py-10 text-center text-muted-foreground">Loading reminders...</CardContent>
+            <CardContent className="py-10 text-center text-muted-foreground">{t("reminders.loading")}</CardContent>
           </Card>
         ) : visible.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center">
               <ListTodo className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-2xl mb-2">No reminders yet</p>
+              <p className="text-2xl mb-2">{t("reminders.emptyTitle")}</p>
               <p className="text-base text-muted-foreground mb-4">
-                Create reminders for any task — call family, water plants, doctor visit, anything.
+                {t("reminders.emptyDesc")}
               </p>
               <Button onClick={openCreate}>
-                <Plus className="mr-2 h-5 w-5" /> Create your first reminder
+                <Plus className="mr-2 h-5 w-5" /> {t("reminders.createFirst")}
               </Button>
             </CardContent>
           </Card>
@@ -360,14 +362,14 @@ export default function CustomReminders() {
                         >
                           {r.title}
                         </h3>
-                        <Badge variant="outline" className="capitalize">{meta.label}</Badge>
+                        <Badge variant="outline" className="capitalize">{t(meta.labelKey)}</Badge>
                       </div>
                       {r.description && (
                         <p className="text-base text-muted-foreground">{r.description}</p>
                       )}
                       {r.completedAt && (
                         <p className="text-xs text-muted-foreground mt-1">
-                          Done {new Date(r.completedAt).toLocaleString()}
+                           {t("reminders.doneAt", { date: new Date(r.completedAt).toLocaleString() })}
                         </p>
                       )}
                     </div>
@@ -377,7 +379,7 @@ export default function CustomReminders() {
                         variant={r.completed ? "outline" : "default"}
                         onClick={() => toggleComplete(r)}
                         data-testid={`button-toggle-${r.id}`}
-                        title={r.completed ? "Mark as not done" : "Mark as done"}
+                        title={r.completed ? t("reminders.markNotDone") : t("reminders.markDone")}
                       >
                         <Check className="h-5 w-5" />
                       </Button>
@@ -386,7 +388,7 @@ export default function CustomReminders() {
                         variant="outline"
                         onClick={() => openEdit(r)}
                         data-testid={`button-edit-${r.id}`}
-                        title="Edit"
+                        title={t("reminders.edit")}
                       >
                         <Pencil className="h-5 w-5" />
                       </Button>
@@ -395,7 +397,7 @@ export default function CustomReminders() {
                         variant="ghost"
                         onClick={() => handleDelete(r.id)}
                         data-testid={`button-delete-${r.id}`}
-                        title="Delete"
+                        title={t("reminders.delete")}
                       >
                         <Trash2 className="h-5 w-5" />
                       </Button>
@@ -421,21 +423,21 @@ export default function CustomReminders() {
             <CardHeader className="p-0 mb-4">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-2xl">
-                  {editing.id ? "Edit Reminder" : "New Reminder"}
+                  {editing.id ? t("reminders.editTitle") : t("reminders.newTitle")}
                 </CardTitle>
                 <Button variant="ghost" size="icon" onClick={() => setFormOpen(false)}>
                   <X className="h-5 w-5" />
                 </Button>
               </div>
               <CardDescription>
-                Add a task for yourself. You can set a time if you want.
+                {t("reminders.formDesc")}
               </CardDescription>
             </CardHeader>
             <div className="space-y-4">
               <div>
-                <label className="text-base font-semibold block mb-2">Title</label>
+                <label className="text-base font-semibold block mb-2">{t("reminders.titleLabel")}</label>
                 <Input
-                  placeholder="e.g., Call my daughter"
+                  placeholder={t("reminders.titlePlaceholder")}
                   value={editing.title}
                   onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                   className="text-lg py-3"
@@ -443,7 +445,7 @@ export default function CustomReminders() {
                 />
               </div>
               <div>
-                <label className="text-base font-semibold block mb-2">Type</label>
+                <label className="text-base font-semibold block mb-2">{t("reminders.typeLabel")}</label>
                 <div className="grid grid-cols-3 gap-2">
                   {REMINDER_TYPES.map((opt) => {
                     const Icon = opt.icon;
@@ -460,14 +462,14 @@ export default function CustomReminders() {
                         data-testid={`type-${opt.value}`}
                       >
                         <Icon className="h-5 w-5 mb-1" />
-                        <p className="text-sm font-semibold">{opt.label}</p>
+                        <p className="text-sm font-semibold">{t(opt.labelKey)}</p>
                       </button>
                     );
                   })}
                 </div>
               </div>
               <div>
-                <label className="text-base font-semibold block mb-2">Time (optional)</label>
+                <label className="text-base font-semibold block mb-2">{t("reminders.timeLabel")}</label>
                 <Input
                   type="time"
                   value={editing.time}
@@ -477,9 +479,9 @@ export default function CustomReminders() {
                 />
               </div>
               <div>
-                <label className="text-base font-semibold block mb-2">Note (optional)</label>
+                <label className="text-base font-semibold block mb-2">{t("reminders.noteLabel")}</label>
                 <Input
-                  placeholder="e.g., Take with food"
+                  placeholder={t("reminders.notePlaceholder")}
                   value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })}
                   className="text-lg py-3"
@@ -495,14 +497,14 @@ export default function CustomReminders() {
                   className="flex-1"
                 >
                   <Save className="mr-2 h-5 w-5" />
-                  {editing.id ? "Save changes" : "Create reminder"}
+                  {editing.id ? t("reminders.saveChanges") : t("reminders.create")}
                 </Button>
                 <Button
                   size="lg"
                   variant="outline"
                   onClick={() => setFormOpen(false)}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
               </div>
             </div>

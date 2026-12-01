@@ -6,6 +6,7 @@ import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import aiAssistantIcon from "@assets/generated_images/friendly_ai_assistant_icon.png";
 
 export default function GuestMode() {
@@ -37,8 +38,8 @@ export default function GuestMode() {
     {
       id: "smartwatch",
       icon: Watch,
-      title: "Smartwatch & Health",
-      description: "Track health data, manage reminders",
+      title: t("guest.smartwatchHealth"),
+      description: t("guest.smartwatchHealthDesc"),
       available: true,
     },
   ];
@@ -81,6 +82,7 @@ export default function GuestMode() {
           <div className="flex items-center gap-4">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
           </div>
           <Button
             size="lg"

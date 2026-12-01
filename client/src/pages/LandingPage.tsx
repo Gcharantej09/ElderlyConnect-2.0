@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LanguageSelector } from "@/components/LanguageSelector";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 
 export default function LandingPage() {
   const [, setLocation] = useLocation();
@@ -22,6 +23,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-4">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
           </div>
         </div>
       </header>

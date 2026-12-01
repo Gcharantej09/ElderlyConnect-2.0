@@ -31,7 +31,10 @@ import { useLocation } from "wouter";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { SettingsButton } from "@/components/SettingsButton";
 import { LanguageSelector } from "@/components/LanguageSelector";
+import { HealthInsights, type HealthReading } from "@/components/HealthInsights";
+import { SmartwatchPanel } from "@/components/SmartwatchPanel";
 
 type Medication = {
   id: string;
@@ -85,10 +88,6 @@ const CATEGORIES: { value: string; label: string; icon: any; color: string }[] =
   { value: "breathing", label: "Breathing", icon: Wind, color: "text-cyan-500" },
 ];
 
-function categoryMeta(value: string) {
-  return CATEGORIES.find((c) => c.value === value) ?? { value, label: value, icon: Youtube, color: "text-gray-500" };
-}
-
 function youtubeIdFromUrl(url: string): string | null {
   // Accept full youtube URLs and youtu.be short links; return the id for embedding
   const m1 = url.match(/(?:youtube\.com\/watch\?v=|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{6,})/);
@@ -98,14 +97,16 @@ function youtubeIdFromUrl(url: string): string | null {
   return null;
 }
 
-export default function HealthPage() {
+export default function HealthPage({ embedded = false }: { embedded?: boolean }) {
   const [, setLocation] = useLocation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isAuthenticated } = useAuth();
 
   const [meds, setMeds] = useState<Medication[]>([]);
   const [reports, setReports] = useState<HealthReport[]>([]);
   const [videos, setVideos] = useState<VideoLink[]>([]);
+  const [health, setHealth] = useState<HealthReading | null>(null);
+  const [healthDemo, setHealthDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState("health");
@@ -146,16 +147,18 @@ export default function HealthPage() {
     setLoading(true);
     setError(null);
     try {
-      const [m, r, v] = await Promise.all([
+      const [m, r, v, h] = await Promise.all([
         fetch("/api/medications", { credentials: "include" }).then((res) => (res.ok ? res.json() : [])),
         fetch("/api/health-reports", { credentials: "include" }).then((res) => (res.ok ? res.json() : [])),
         fetch("/api/video-links", { credentials: "include" }).then((res) => (res.ok ? res.json() : [])),
+        fetch("/api/health", { credentials: "include" }).then((res) => (res.ok ? res.json() : null)),
       ]);
       setMeds(Array.isArray(m) ? m : []);
       setReports(Array.isArray(r) ? r : []);
       setVideos(Array.isArray(v) ? v : []);
+      setHealth(h && typeof h === "object" ? h : null);
     } catch (err) {
-      setError("Could not load your health data.");
+      setError(t("health.loadError"));
     } finally {
       setLoading(false);
     }
@@ -246,6 +249,12 @@ export default function HealthPage() {
       if (res.ok) {
         const created = await res.json();
         setReports((prev) => [created, ...prev]);
+        const healthRes = await fetch("/api/health", { credentials: "include" });
+        if (healthRes.ok) {
+          const latest = await healthRes.json();
+          setHealth(latest && typeof latest === "object" ? latest : null);
+          setHealthDemo(false);
+        }
         setReportForm({
           title: "",
           summary: "",
@@ -315,18 +324,19 @@ export default function HealthPage() {
       <div className="min-h-screen flex items-center justify-center p-6">
         <Card className="max-w-md w-full p-8 text-center">
           <Heart className="h-16 w-16 mx-auto mb-4 text-primary" />
-          <h2 className="text-2xl font-bold mb-2">Sign in to use Health</h2>
+          <h2 className="text-2xl font-bold mb-2">{t("health.signInTitle")}</h2>
           <p className="text-base text-muted-foreground mb-4">
-            Save your medications, health reports, and watch lists to your account.
+            {t("health.signInDesc")}
           </p>
-          <Button onClick={() => setLocation("/auth")}>Sign in</Button>
+          <Button onClick={() => setLocation("/auth")}>{t("health.signIn")}</Button>
         </Card>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={embedded ? "bg-background" : "min-h-screen bg-background"}>
+      {!embedded && (
       <header className="sticky top-0 z-40 bg-background/95 backdrop-blur border-b">
         <div className="container mx-auto px-6 py-4 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-3">
@@ -336,29 +346,31 @@ export default function HealthPage() {
               onClick={() => setLocation("/dashboard")}
               data-testid="button-back"
             >
-              <ArrowLeft className="mr-2 h-5 w-5" /> Back
+              <ArrowLeft className="mr-2 h-5 w-5" /> {t("common.back")}
             </Button>
             <div className="flex items-center gap-2">
               <Heart className="h-7 w-7 text-primary" />
-              <h1 className="text-3xl font-bold">Health</h1>
+              <h1 className="text-3xl font-bold">{t("health.title")}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <LanguageSelector />
             <ThemeToggle />
+            <SettingsButton />
             <Button
               variant="outline"
               size="lg"
               onClick={() => setLocation("/smartwatch")}
               data-testid="button-smartwatch"
             >
-              <Watch className="mr-2 h-5 w-5" /> Smartwatch
+              <Watch className="mr-2 h-5 w-5" /> {t("health.smartwatch")}
             </Button>
           </div>
         </div>
       </header>
+      )}
 
-      <div className="container mx-auto px-6 py-8 max-w-6xl space-y-8">
+      <div className={embedded ? "space-y-8" : "container mx-auto px-6 py-8 max-w-6xl space-y-8"}>
         {error && (
           <Card className="border-destructive">
             <CardContent className="pt-4 flex items-center gap-2 text-destructive">
@@ -369,6 +381,21 @@ export default function HealthPage() {
         )}
 
         {/* ===== MEDICATIONS ===== */}
+        <HealthInsights health={health} demo={healthDemo} />
+
+        <SmartwatchPanel
+          onReading={(sample, demo) => {
+            setHealthDemo(demo);
+            setHealth((prev) => ({
+              heartRate: sample.heartRate ?? prev?.heartRate ?? null,
+              steps: sample.steps ?? prev?.steps ?? null,
+              bloodOxygen: sample.bloodOxygen ?? prev?.bloodOxygen ?? null,
+              sleepQuality: prev?.sleepQuality ?? null,
+              recordedAt: sample.recordedAt,
+            }));
+          }}
+        />
+
         <Card data-testid="section-medications">
           <CardHeader>
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -377,27 +404,27 @@ export default function HealthPage() {
                   <Pill className="h-6 w-6 text-red-600" />
                 </div>
                 <div>
-                  <CardTitle className="text-2xl">My Medications</CardTitle>
+                  <CardTitle className="text-2xl">{t("health.medications")}</CardTitle>
                   <CardDescription>
-                    Medicines you take regularly. Your doctor should always be your final guide.
+                    {t("health.medicationsDesc")}
                   </CardDescription>
                 </div>
               </div>
               <Button onClick={openNewMed} data-testid="button-add-medication">
-                <Plus className="mr-2 h-5 w-5" /> Add medication
+                <Plus className="mr-2 h-5 w-5" /> {t("health.addMedication")}
               </Button>
             </div>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-muted-foreground py-6 text-center">Loading...</p>
+              <p className="text-muted-foreground py-6 text-center">{t("common.loading")}</p>
             ) : activeMeds.length === 0 && inactiveMeds.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-lg text-muted-foreground mb-3">
-                  You have not added any medicines yet.
+                  {t("health.noMeds")}
                 </p>
                 <p className="text-sm text-muted-foreground mb-4">
-                  Pick a common medicine below, or add your own.
+                  {t("health.noMedsDesc")}
                 </p>
                 <div className="flex flex-wrap gap-2 justify-center">
                   {COMMON_MEDS_SUGGESTIONS.map((s) => (
@@ -436,7 +463,7 @@ export default function HealthPage() {
                   />
                 ))}
                 {activeMeds.length > 0 && inactiveMeds.length > 0 && (
-                  <p className="text-sm text-muted-foreground pt-3">Stopped medicines</p>
+                  <p className="text-sm text-muted-foreground pt-3">{t("health.stoppedMedicines")}</p>
                 )}
                 {inactiveMeds.map((m) => (
                   <MedicationRow
@@ -461,7 +488,7 @@ export default function HealthPage() {
                 {activeMeds.length < 3 && (
                   <div className="pt-3 border-t">
                     <p className="text-sm text-muted-foreground mb-2 flex items-center gap-2">
-                      <Lightbulb className="h-4 w-4" /> Add another common medicine:
+                      <Lightbulb className="h-4 w-4" /> {t("health.addAnother")}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {COMMON_MEDS_SUGGESTIONS.filter(
@@ -493,26 +520,26 @@ export default function HealthPage() {
                   <FileText className="h-6 w-6 text-blue-600" />
                 </div>
                 <div>
-                  <CardTitle className="text-2xl">Health Reports</CardTitle>
+                  <CardTitle className="text-2xl">{t("health.reports")}</CardTitle>
                   <CardDescription>
-                    Save your check-up results so you can show them to your doctor later.
+                    {t("health.reportsDesc")}
                   </CardDescription>
                 </div>
               </div>
               <Button onClick={() => setReportFormOpen(true)} data-testid="button-add-report">
-                <Plus className="mr-2 h-5 w-5" /> New report
+                <Plus className="mr-2 h-5 w-5" /> {t("health.newReport")}
               </Button>
             </div>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-muted-foreground py-6 text-center">Loading...</p>
+              <p className="text-muted-foreground py-6 text-center">{t("common.loading")}</p>
             ) : reports.length === 0 ? (
               <div className="py-8 text-center">
                 <FileText className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
-                <p className="text-lg text-muted-foreground mb-2">No health reports yet</p>
+                <p className="text-lg text-muted-foreground mb-2">{t("health.noReports")}</p>
                 <p className="text-sm text-muted-foreground">
-                  Add a quick report after each doctor visit (date, heart rate, BP, weight, anything).
+                  {t("health.noReportsDesc")}
                 </p>
               </div>
             ) : (
@@ -524,7 +551,7 @@ export default function HealthPage() {
                         <h3 className="text-xl font-semibold">{r.title}</h3>
                         <p className="text-sm text-muted-foreground">
                           <Calendar className="inline h-3 w-3 mr-1" />
-                          {new Date(r.recordedAt).toLocaleString()}
+                          {new Date(r.recordedAt).toLocaleString(language === "te" ? "te-IN" : language === "hi" ? "hi-IN" : "en-US")}
                         </p>
                         {r.summary && (
                           <p className="text-base mt-2">{r.summary}</p>
@@ -532,17 +559,17 @@ export default function HealthPage() {
                         <div className="flex gap-2 flex-wrap mt-2">
                           {r.heartRate != null && (
                             <Badge variant="secondary">
-                              <Heart className="h-3 w-3 mr-1" /> {r.heartRate} bpm
+                              <Heart className="h-3 w-3 mr-1" /> {r.heartRate} {t("common.bpm")}
                             </Badge>
                           )}
                           {r.bloodPressure && (
-                            <Badge variant="secondary">BP {r.bloodPressure}</Badge>
+                            <Badge variant="secondary">{t("common.bp")} {r.bloodPressure}</Badge>
                           )}
                           {r.bloodOxygen != null && (
                             <Badge variant="secondary">SpO₂ {r.bloodOxygen}%</Badge>
                           )}
                           {r.weight && (
-                            <Badge variant="secondary">Weight {r.weight}</Badge>
+                            <Badge variant="secondary">{t("common.weight")} {r.weight}</Badge>
                           )}
                         </div>
                         {r.notes && (
@@ -576,14 +603,14 @@ export default function HealthPage() {
                   <Youtube className="h-6 w-6 text-pink-600" />
                 </div>
                 <div>
-                  <CardTitle className="text-2xl">Health Videos</CardTitle>
+                  <CardTitle className="text-2xl">{t("health.videos")}</CardTitle>
                   <CardDescription>
-                    YouTube videos about health, diet, yoga, meditation, breathing, and exercise.
+                    {t("health.videosDesc")}
                   </CardDescription>
                 </div>
               </div>
               <Button onClick={() => setVideoFormOpen(true)} data-testid="button-add-video">
-                <Plus className="mr-2 h-5 w-5" /> Add video
+                <Plus className="mr-2 h-5 w-5" /> {t("health.addVideo")}
               </Button>
             </div>
             <div className="flex gap-2 flex-wrap pt-3">
@@ -598,7 +625,7 @@ export default function HealthPage() {
                     data-testid={`category-${c.value}`}
                   >
                     <Icon className="mr-2 h-4 w-4" />
-                    {c.label} ({count})
+                    {t(`health.categories.${c.value}`)} ({count})
                   </Button>
                 );
               })}
@@ -606,18 +633,18 @@ export default function HealthPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-muted-foreground py-6 text-center">Loading...</p>
+              <p className="text-muted-foreground py-6 text-center">{t("common.loading")}</p>
             ) : visibleVideos.length === 0 ? (
               <div className="py-8 text-center">
                 <Youtube className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
                 <p className="text-lg text-muted-foreground mb-2">
-                  No videos saved in {categoryMeta(activeCategory).label} yet
+                  {t("health.noVideos", { category: t(`health.categories.${activeCategory}`) })}
                 </p>
                 <p className="text-sm text-muted-foreground mb-4">
-                  Paste a YouTube link and we will save it for you.
+                  {t("health.noVideosDesc")}
                 </p>
                 <Button onClick={() => setVideoFormOpen(true)}>
-                  <Plus className="mr-2 h-5 w-5" /> Add a {categoryMeta(activeCategory).label} video
+                  <Plus className="mr-2 h-5 w-5" /> {t("health.addCategoryVideo", { category: t(`health.categories.${activeCategory}`) })}
                 </Button>
               </div>
             ) : (
@@ -656,7 +683,7 @@ export default function HealthPage() {
                               rel="noopener noreferrer"
                               className="text-sm text-primary inline-flex items-center gap-1 mt-2 hover:underline"
                             >
-                              Open on YouTube <ExternalLink className="h-3 w-3" />
+                              {t("health.openYouTube")} <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
                           <Button
@@ -678,41 +705,41 @@ export default function HealthPage() {
         </Card>
 
         <p className="text-xs text-muted-foreground text-center pb-6">
-          Safety tip: ElderlyConnect is a learning helper, not a doctor. Always confirm medicines and treatments with your physician.
+          {t("health.safetyTip")}
         </p>
       </div>
 
       {/* ===== MED FORM MODAL ===== */}
       {medFormOpen && editingMed && (
-        <ModalShell onClose={() => setMedFormOpen(false)} title={editingMed.id ? "Edit medication" : "Add medication"}>
+        <ModalShell onClose={() => setMedFormOpen(false)} title={editingMed.id ? t("health.editMedication") : t("health.addMedicationTitle")}>
           <div className="space-y-4">
-            <Field label="Medicine name">
+            <Field label={t("health.medicineName")}>
               <Input
                 value={editingMed.name || ""}
                 onChange={(e) => setEditingMed({ ...editingMed, name: e.target.value })}
-                placeholder="e.g., Atorvastatin"
+                placeholder={t("health.medicineNamePlaceholder")}
                 data-testid="input-med-name"
               />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Dosage">
+              <Field label={t("health.dosage")}>
                 <Input
                   value={editingMed.dosage || ""}
                   onChange={(e) => setEditingMed({ ...editingMed, dosage: e.target.value })}
-                  placeholder="e.g., 10 mg"
+                  placeholder={t("health.dosagePlaceholder")}
                   data-testid="input-med-dosage"
                 />
               </Field>
-              <Field label="Frequency">
+              <Field label={t("health.frequency")}>
                 <Input
                   value={editingMed.frequency || ""}
                   onChange={(e) => setEditingMed({ ...editingMed, frequency: e.target.value })}
-                  placeholder="e.g., Once a day"
+                  placeholder={t("health.frequencyPlaceholder")}
                   data-testid="input-med-frequency"
                 />
               </Field>
             </div>
-            <Field label="Time of day (optional)">
+            <Field label={t("health.timeOfDay")}>
               <Input
                 type="time"
                 value={editingMed.time || ""}
@@ -720,11 +747,11 @@ export default function HealthPage() {
                 data-testid="input-med-time"
               />
             </Field>
-            <Field label="Notes (optional)">
+            <Field label={t("health.notesOptional")}>
               <Input
                 value={editingMed.notes || ""}
                 onChange={(e) => setEditingMed({ ...editingMed, notes: e.target.value })}
-                placeholder="e.g., Take with food"
+                placeholder={t("health.notesPlaceholder")}
                 data-testid="input-med-notes"
               />
             </Field>
@@ -734,13 +761,13 @@ export default function HealthPage() {
                 checked={editingMed.active !== false}
                 onChange={(e) => setEditingMed({ ...editingMed, active: e.target.checked })}
               />
-              <span>I am currently taking this medicine</span>
+              <span>{t("health.currentlyTaking")}</span>
             </label>
             <ModalActions
               onClose={() => setMedFormOpen(false)}
               onSave={saveMed}
               saving={medSubmitting}
-              saveLabel={editingMed.id ? "Save changes" : "Add medicine"}
+              saveLabel={editingMed.id ? t("health.saveChanges") : t("health.addMedicine")}
               canSave={!!editingMed.name?.trim()}
             />
           </div>
@@ -749,26 +776,26 @@ export default function HealthPage() {
 
       {/* ===== REPORT FORM MODAL ===== */}
       {reportFormOpen && (
-        <ModalShell onClose={() => setReportFormOpen(false)} title="New health report">
+        <ModalShell onClose={() => setReportFormOpen(false)} title={t("health.newHealthReport")}>
           <div className="space-y-4">
-            <Field label="Title">
+            <Field label={t("health.titleLabel")}>
               <Input
                 value={reportForm.title}
                 onChange={(e) => setReportForm({ ...reportForm, title: e.target.value })}
-                placeholder="e.g., Annual check-up — March 2026"
+                placeholder={t("health.reportTitlePlaceholder")}
                 data-testid="input-report-title"
               />
             </Field>
-            <Field label="Summary (optional)">
+            <Field label={t("health.summaryOptional")}>
               <Input
                 value={reportForm.summary}
                 onChange={(e) => setReportForm({ ...reportForm, summary: e.target.value })}
-                placeholder="e.g., Overall doctor said I am in good shape"
+                placeholder={t("health.summaryPlaceholder")}
                 data-testid="input-report-summary"
               />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Heart rate (bpm)">
+              <Field label={t("health.heartRateBpm")}>
                 <Input
                   type="number"
                   value={reportForm.heartRate}
@@ -776,7 +803,7 @@ export default function HealthPage() {
                   data-testid="input-report-hr"
                 />
               </Field>
-              <Field label="Blood oxygen (%)">
+              <Field label={t("health.bloodOxygenPercent")}>
                 <Input
                   type="number"
                   value={reportForm.bloodOxygen}
@@ -784,14 +811,14 @@ export default function HealthPage() {
                   data-testid="input-report-spo2"
                 />
               </Field>
-              <Field label="Blood pressure (e.g., 120/80)">
+              <Field label={t("health.bloodPressure")}>
                 <Input
                   value={reportForm.bloodPressure}
                   onChange={(e) => setReportForm({ ...reportForm, bloodPressure: e.target.value })}
                   data-testid="input-report-bp"
                 />
               </Field>
-              <Field label="Weight (e.g., 70 kg)">
+              <Field label={t("health.weightLabel")}>
                 <Input
                   value={reportForm.weight}
                   onChange={(e) => setReportForm({ ...reportForm, weight: e.target.value })}
@@ -799,11 +826,11 @@ export default function HealthPage() {
                 />
               </Field>
             </div>
-            <Field label="Doctor's notes (optional)">
+            <Field label={t("health.doctorsNotes")}>
               <Input
                 value={reportForm.notes}
                 onChange={(e) => setReportForm({ ...reportForm, notes: e.target.value })}
-                placeholder="Anything your doctor told you to remember"
+                placeholder={t("health.doctorsNotesPlaceholder")}
                 data-testid="input-report-notes"
               />
             </Field>
@@ -811,7 +838,7 @@ export default function HealthPage() {
               onClose={() => setReportFormOpen(false)}
               onSave={saveReport}
               saving={reportSubmitting}
-              saveLabel="Save report"
+              saveLabel={t("health.saveReport")}
               canSave={!!reportForm.title.trim()}
             />
           </div>
@@ -820,17 +847,17 @@ export default function HealthPage() {
 
       {/* ===== VIDEO FORM MODAL ===== */}
       {videoFormOpen && (
-        <ModalShell onClose={() => setVideoFormOpen(false)} title="Add YouTube video">
+        <ModalShell onClose={() => setVideoFormOpen(false)} title={t("health.addYouTubeVideo")}>
           <div className="space-y-4">
-            <Field label="Title">
+            <Field label={t("health.titleLabel")}>
               <Input
                 value={videoForm.title}
                 onChange={(e) => setVideoForm({ ...videoForm, title: e.target.value })}
-                placeholder="e.g., 10 min Yoga for seniors"
+                placeholder={t("health.videoTitlePlaceholder")}
                 data-testid="input-video-title"
               />
             </Field>
-            <Field label="YouTube URL">
+            <Field label={t("health.youtubeUrl")}>
               <Input
                 value={videoForm.url}
                 onChange={(e) => setVideoForm({ ...videoForm, url: e.target.value })}
@@ -838,7 +865,7 @@ export default function HealthPage() {
                 data-testid="input-video-url"
               />
             </Field>
-            <Field label="Category">
+            <Field label={t("health.category")}>
               <div className="grid grid-cols-3 gap-2">
                 {CATEGORIES.map((c) => {
                   const Icon = c.icon;
@@ -854,17 +881,17 @@ export default function HealthPage() {
                       }`}
                     >
                       <Icon className={`h-4 w-4 ${c.color}`} />
-                      <p className="text-sm font-semibold mt-1">{c.label}</p>
+                      <p className="text-sm font-semibold mt-1">{t(`health.categories.${c.value}`)}</p>
                     </button>
                   );
                 })}
               </div>
             </Field>
-            <Field label="Description (optional)">
+            <Field label={t("health.descriptionOptional")}>
               <Input
                 value={videoForm.description}
                 onChange={(e) => setVideoForm({ ...videoForm, description: e.target.value })}
-                placeholder="Why is this video helpful?"
+                placeholder={t("health.videoDescPlaceholder")}
                 data-testid="input-video-desc"
               />
             </Field>
@@ -872,7 +899,7 @@ export default function HealthPage() {
               onClose={() => setVideoFormOpen(false)}
               onSave={saveVideo}
               saving={videoSubmitting}
-              saveLabel="Save video"
+              saveLabel={t("health.saveVideo")}
               canSave={!!videoForm.title.trim() && !!videoForm.url.trim()}
             />
           </div>
@@ -893,6 +920,7 @@ function MedicationRow({
   onDelete: () => void;
   onToggle: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <div
       className={`p-4 rounded-lg border-2 ${m.active ? "bg-background" : "bg-muted/40 opacity-70"}`}
@@ -905,7 +933,7 @@ function MedicationRow({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="text-lg font-semibold">{m.name}</h3>
-            {!m.active && <Badge variant="outline">Stopped</Badge>}
+            {!m.active && <Badge variant="outline">{t("health.stopped")}</Badge>}
           </div>
           <div className="flex flex-wrap gap-2 mt-1">
             {m.dosage && <Badge variant="secondary">{m.dosage}</Badge>}
@@ -925,7 +953,7 @@ function MedicationRow({
             size="icon"
             variant={m.active ? "outline" : "default"}
             onClick={onToggle}
-            title={m.active ? "Mark as stopped" : "Mark as active"}
+            title={m.active ? t("health.markStopped") : t("health.markActive")}
             data-testid={`button-toggle-med-${m.id}`}
           >
             <Check className="h-4 w-4" />
@@ -1001,6 +1029,7 @@ function ModalActions({
   saveLabel: string;
   canSave: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="flex gap-2 pt-2">
       <Button
@@ -1014,7 +1043,7 @@ function ModalActions({
         {saveLabel}
       </Button>
       <Button size="lg" variant="outline" onClick={onClose}>
-        Cancel
+        {t("common.cancel")}
       </Button>
     </div>
   );

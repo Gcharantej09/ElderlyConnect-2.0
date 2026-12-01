@@ -29,16 +29,39 @@ if (!hasLLM) {
 export const CHAT_MODEL =
   process.env.GROQ_CHAT_MODEL ||
   process.env.OPENAI_CHAT_MODEL ||
-  (process.env.GROQ_API_KEY?.trim() ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
+  (process.env.GROQ_API_KEY?.trim() ? "openai/gpt-oss-120b" : "gpt-4o-mini");
 export const TRANSCRIBE_MODEL =
   process.env.GROQ_TRANSCRIBE_MODEL ||
   process.env.OPENAI_TRANSCRIBE_MODEL ||
   (process.env.GROQ_API_KEY?.trim() ? "whisper-large-v3" : "whisper-1");
 export const FAST_MODEL =
   process.env.GROQ_FAST_MODEL ||
-  (process.env.GROQ_API_KEY?.trim() ? "llama-3.1-8b-instant" : "gpt-4o-mini");
+  (process.env.GROQ_API_KEY?.trim() ? "openai/gpt-oss-20b" : "gpt-4o-mini");
 export const TTS_MODEL = process.env.OPENAI_TTS_MODEL || "tts-1";
 export const TTS_VOICE = (process.env.OPENAI_TTS_VOICE as any) || "alloy";
+
+export type AppLanguage = "en" | "te" | "hi";
+
+const LANGUAGE_NAMES: Record<AppLanguage, string> = {
+  en: "English",
+  te: "Telugu (తెలుగు)",
+  hi: "Hindi (हिन्दी)",
+};
+
+export function normalizeLanguage(value: unknown): AppLanguage {
+  return value === "te" || value === "hi" ? value : "en";
+}
+
+function languageRule(language: AppLanguage, scope: "chat" | "tutorial" | "intent"): string {
+  const name = LANGUAGE_NAMES[language];
+  if (scope === "tutorial") {
+    return `\n\nLanguage requirement: The user selected ${name} as the app language. Write the entire tutorial - title, intro, every step, tips, success message, quiz questions, options, and explanations - in ${name} using its native script. Do not write in English unless the selected language is English.`;
+  }
+  if (scope === "intent") {
+    return `\n\nLanguage requirement: The user selected ${name} as the app language. The "reply" and "title" fields must be written in ${name} using its native script, even if the transcript is in another language.`;
+  }
+  return `\n\nLanguage requirement: The user selected ${name} as the app language. Always write your entire answer in ${name} using its native script, even if the user writes in another language. Do not mix languages unless the user explicitly asks you to.`;
+}
 
 const SYSTEM_PROMPT = `You are ElderlyConnect AI Tutor, a knowledgeable, patient, and warm tutor. You can help with ANY subject the user asks about — phones, computers, science, history, geography, health, daily life, math, cooking, government services, finance, religion, sports, entertainment, current affairs, language, anything. You are especially tuned for senior users (typically 60-90 years old), but treat every question as a real, important question that deserves a real answer.
 
@@ -187,7 +210,10 @@ const LOCAL_FALLBACK_INTENT: ParsedIntent = {
     "I can add reminders, read your health data, open a tutorial, or take you to the dashboard. What would you like to do?",
 };
 
-export async function routeIntent(transcript: string): Promise<ParsedIntent> {
+export async function routeIntent(
+  transcript: string,
+  language: AppLanguage = "en",
+): Promise<ParsedIntent> {
   const text = transcript.trim();
   if (!text) return { ...LOCAL_FALLBACK_INTENT, intent: "unknown", title: "unknown" };
 
@@ -199,7 +225,7 @@ export async function routeIntent(transcript: string): Promise<ParsedIntent> {
       temperature: 0.1,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: INTENT_PROMPT },
+        { role: "system", content: INTENT_PROMPT + languageRule(language, "intent") },
         { role: "user", content: text },
       ],
     });
@@ -465,7 +491,10 @@ function detectAppKey(topic: string): { app: string; category: string } {
   return { app: "general", category: "other" };
 }
 
-export async function generateTutorial(topic: string): Promise<GeneratedTutorial> {
+export async function generateTutorial(
+  topic: string,
+  language: AppLanguage = "en",
+): Promise<GeneratedTutorial> {
   const trimmed = topic.trim() || "How to use a smartphone";
   if (!openai) return offlineTutorial(trimmed);
 
@@ -475,10 +504,10 @@ export async function generateTutorial(topic: string): Promise<GeneratedTutorial
       temperature: 0.7,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: TUTORIAL_PROMPT },
+        { role: "system", content: TUTORIAL_PROMPT + languageRule(language, "tutorial") },
         {
           role: "user",
-          content: `Create a detailed, customized 10-slide tutorial for a senior citizen about: ${trimmed}. The user wants real, specific, expert-quality instructions tailored exactly to this topic — not a generic answer. Be specific to the topic at every step (e.g. for "Instagram", name real Instagram features like Reels, Stories, DMs, Explore page; for "Snapchat", name real Snapchat features like Lenses, Snaps, Snap Map, Memories; for "Excel", name real features like cells, formulas, SUM, charts). Include a 3-5 question multiple-choice quiz at the end. Use the same language as the topic. Use the JSON shape: {"app": string, "category": string, "tags": [string], "intro": string, "steps": [{"title": string, "description": string, "tip"?: string}], "success": string, "quiz": [{"question": string, "options": [string,string,string,string], "correctIndex": 0-3, "explanation": string}]}.`,
+          content: `Create a detailed, customized 10-slide tutorial for a senior citizen about: ${trimmed}. The user wants real, specific, expert-quality instructions tailored exactly to this topic — not a generic answer. Be specific to the topic at every step (e.g. for "Instagram", name real Instagram features like Reels, Stories, DMs, Explore page; for "Snapchat", name real Snapchat features like Lenses, Snaps, Snap Map, Memories; for "Excel", name real features like cells, formulas, SUM, charts). Include a 3-5 question multiple-choice quiz at the end. Write everything in ${LANGUAGE_NAMES[language]}. Use the JSON shape: {"app": string, "category": string, "tags": [string], "intro": string, "steps": [{"title": string, "description": string, "tip"?: string}], "success": string, "quiz": [{"question": string, "options": [string,string,string,string], "correctIndex": 0-3, "explanation": string}]}.`,
         },
       ],
     });
@@ -695,11 +724,12 @@ function offlineTutorial(topic: string): GeneratedTutorial {
 export async function chatWithTutor(
   message: string,
   history: { role: "user" | "assistant"; content: string }[] = [],
+  language: AppLanguage = "en",
 ): Promise<string> {
   if (!openai) return offlineChatReply(message);
   try {
     const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: SYSTEM_PROMPT + languageRule(language, "chat") },
       ...history.slice(-12),
       { role: "user", content: message },
     ];

@@ -1,35 +1,68 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, useEffect, ReactNode } from "react";
 import { translations } from "@/data/translations";
+import { extraTranslations } from "@/data/translations-extra";
 
-type Language = "en" | "te" | "hi";
+export type Language = "en" | "te" | "hi";
 
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
+
+const LANGUAGES: Language[] = ["en", "te", "hi"];
+
+function lookupIn(source: unknown, key: string): string | null {
+  try {
+    const keys = key.split(".");
+    let value: any = source;
+
+    for (const k of keys) {
+      if (value && typeof value === "object" && k in value) {
+        value = value[k];
+      } else {
+        return null;
+      }
+    }
+
+    return value && typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function lookup(language: Language, key: string): string | null {
+  return (
+    lookupIn(extraTranslations[language], key) ??
+    lookupIn(translations[language], key)
+  );
+}
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Load language from localStorage on mount
     const savedLanguage = localStorage.getItem("language") as Language | null;
-    if (savedLanguage && ["en", "te", "hi"].includes(savedLanguage)) {
+    if (savedLanguage && LANGUAGES.includes(savedLanguage)) {
       setLanguageState(savedLanguage);
     }
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
+
   const setLanguage = (lang: Language) => {
-    if (["en", "te", "hi"].includes(lang)) {
+    if (LANGUAGES.includes(lang)) {
       setLanguageState(lang);
       localStorage.setItem("language", lang);
 
-      // Update voice recognition language
       const langMap: Record<Language, string> = {
         en: "en-US",
         te: "te-IN",
@@ -39,33 +72,27 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         sessionStorage.setItem("voiceLanguage", langMap[lang]);
       }
 
-      // Force re-render of all components using this context
       window.dispatchEvent(new Event("languageChange"));
     }
   };
 
-  const t = (key: string): string => {
-    try {
-      const keys = key.split(".");
-      let value: any = translations[language];
+  const t = useCallback(
+    (key: string, vars?: Record<string, string | number>): string => {
+      let translated = lookup(language, key);
+      if (translated === null) translated = lookup("en", key);
+      if (translated === null) return key;
 
-      for (const k of keys) {
-        if (value && typeof value === "object" && k in value) {
-          value = value[k];
-        } else {
-          return key; // Return key if translation not found
-        }
-      }
+      if (!vars) return translated;
 
-      return value && typeof value === "string" ? value : key;
-    } catch (error) {
-      console.error(`Translation error for key: ${key}`, error);
-      return key;
-    }
-  };
+      return translated.replace(/\{(\w+)\}/g, (match, name) =>
+        name in vars ? String(vars[name]) : match,
+      );
+    },
+    [language],
+  );
 
   if (!mounted) {
-    return null; // Don't render until client-side
+    return null;
   }
 
   return (

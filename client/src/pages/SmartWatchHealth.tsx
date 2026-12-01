@@ -33,6 +33,7 @@ import {
   type LiveDeviceHandle,
 } from "@/lib/bluetooth";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { SettingsButton } from "@/components/SettingsButton";
 
 type Reminder = {
   id: string;
@@ -43,17 +44,17 @@ type Reminder = {
 };
 
 const REMINDER_TYPE_OPTIONS = [
-  { value: "medication", label: "Medicine" },
-  { value: "exercise", label: "Exercise" },
-  { value: "water", label: "Drink Water" },
-  { value: "meal", label: "Meal" },
-  { value: "walk", label: "Walk" },
-  { value: "other", label: "Other" },
+  { value: "medication", labelKey: "smartwatch.medicine" },
+  { value: "exercise", labelKey: "smartwatch.exercise" },
+  { value: "water", labelKey: "smartwatch.drinkWater" },
+  { value: "meal", labelKey: "smartwatch.meal" },
+  { value: "walk", labelKey: "smartwatch.walk" },
+  { value: "other", labelKey: "smartwatch.other" },
 ];
 
 export default function SmartWatchHealth() {
   const [, setLocation] = useLocation();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { isAuthenticated } = useAuth();
 
   const [sample, setSample] = useState<BleSample | null>(null);
@@ -110,45 +111,40 @@ export default function SmartWatchHealth() {
     }
   }
 
-  async function handleConnect() {
+  async function handleConnect(useSimulator = false) {
     setError(null);
+    if (handleRef.current) {
+      await handleRef.current.disconnect();
+      handleRef.current = null;
+      dbDeviceIdRef.current = null;
+      setDevice(null);
+      setStatus("idle");
+      if (!useSimulator) return;
+    }
     setStatus("connecting");
     try {
-      if (handleRef.current) {
-        await handleRef.current.disconnect();
-        handleRef.current = null;
-        setDevice(null);
-        setStatus("idle");
-        return;
-      }
-      let handle: LiveDeviceHandle;
-      if (isWebBluetoothSupported()) {
-        handle = await scanAndConnect((s) => {
-          setSample(s);
-          if (dbDeviceIdRef.current) {
-            syncHealthSample(s, dbDeviceIdRef.current).catch(() => {});
-          }
-        });
-      } else {
-        handle = startSimulator((s) => {
-          setSample(s);
-          if (dbDeviceIdRef.current) {
-            syncHealthSample(s, dbDeviceIdRef.current).catch(() => {});
-          }
-        });
-      }
+      const simulate = useSimulator || !isWebBluetoothSupported();
+      let dbDeviceId: string | null = null;
+      const onSample = (s: BleSample) => {
+        setSample(s);
+        if (!simulate && dbDeviceId) {
+          syncHealthSample(s, dbDeviceId).catch(() => {});
+        }
+      };
+      const handle = simulate ? startSimulator(onSample) : await scanAndConnect(onSample);
       handleRef.current = handle;
       setDevice(handle.info);
 
       if (isAuthenticated) {
         const saved = await persistDevice(handle.info);
+        dbDeviceId = saved.id;
         dbDeviceIdRef.current = saved.id;
         await refreshPaired();
       }
       setStatus("connected");
     } catch (err) {
       setStatus("error");
-      setError(err instanceof Error ? err.message : "Could not connect to a device.");
+      setError(err instanceof Error ? err.message : t("smartwatch.couldNotConnect"));
       setDevice(null);
       handleRef.current = null;
     }
@@ -178,9 +174,9 @@ export default function SmartWatchHealth() {
       setShowAddReminder(false);
       await refreshReminders();
     } else if (res.status === 401) {
-      setError("Please sign in to save reminders.");
+      setError(t("smartwatch.signInSave"));
     } else {
-      setError("Could not save reminder. Try again.");
+      setError(t("smartwatch.couldNotSave"));
     }
   }
 
@@ -194,6 +190,7 @@ export default function SmartWatchHealth() {
   }
 
   const isConnected = status === "connected" && device != null;
+  const isDemo = device?.source === "simulator";
   const stepsValue = sample?.steps ?? 0;
   const heartRateValue = sample?.heartRate ?? null;
   const batteryValue = sample?.batteryLevel ?? null;
@@ -207,24 +204,25 @@ export default function SmartWatchHealth() {
             variant="ghost"
             size="lg"
             className="text-xl"
-            onClick={() => setLocation("/guest")}
+            onClick={() => setLocation(isAuthenticated ? "/dashboard" : "/guest")}
             data-testid="button-back"
           >
             <ArrowLeft className="mr-2 h-6 w-6" />
-            Back
+            {t("common.back")}
           </Button>
           <h1 className="text-3xl font-bold flex items-center gap-3">
             <Watch className="h-8 w-8" />
-            Smartwatch & Health
+            {t("smartwatch.title")}
           </h1>
           <div className="flex gap-2">
+            <SettingsButton />
             <Button
               variant="outline"
               size="lg"
               onClick={() => setLocation("/health")}
               data-testid="button-go-to-health"
             >
-              Health Page
+              {t("smartwatch.healthPage")}
             </Button>
           </div>
         </div>
@@ -234,37 +232,51 @@ export default function SmartWatchHealth() {
         <Card className="mb-8 p-8 border-2">
           <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
             <div>
-              <h2 className="text-2xl font-semibold mb-2">Device Connection</h2>
+              <h2 className="text-2xl font-semibold mb-2">{t("smartwatch.deviceConnection")}</h2>
               <p className="text-xl text-muted-foreground">
                 {isConnected ? (
                   <span className="text-green-600 dark:text-green-400 font-semibold inline-flex items-center gap-2">
-                    <BluetoothConnected className="h-5 w-5" /> Connected to {device?.name}
+                    <BluetoothConnected className="h-5 w-5" />
+                    {t("smartwatch.connectedTo", { name: device?.name ?? "" })}
+                    {isDemo ? ` (${t("smartwatch.demo")})` : ""}
                   </span>
                 ) : status === "connecting" ? (
                   <span className="text-blue-600 inline-flex items-center gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin" /> Connecting...
+                    <Loader2 className="h-5 w-5 animate-spin" /> {t("smartwatch.connecting")}
                   </span>
                 ) : (
-                  <span className="text-gray-500">Not Connected</span>
+                  <span className="text-gray-500">{t("smartwatch.notConnected")}</span>
                 )}
               </p>
             </div>
-            <Button
-              size="lg"
-              onClick={handleConnect}
-              variant={isConnected ? "destructive" : "default"}
-              data-testid="button-connect-watch"
-              className="text-lg px-8 py-6"
-              disabled={status === "connecting"}
-            >
-              {isConnected ? "Disconnect" : "Connect Device"}
-            </Button>
+            <div className="flex gap-2 flex-wrap">
+              <Button
+                size="lg"
+                onClick={() => handleConnect()}
+                variant={isConnected ? "destructive" : "default"}
+                data-testid="button-connect-watch"
+                className="text-lg px-8 py-6"
+                disabled={status === "connecting"}
+              >
+                {isConnected ? t("smartwatch.disconnect") : t("smartwatch.connectDevice")}
+              </Button>
+              {!isConnected && (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => handleConnect(true)}
+                  data-testid="button-connect-demo"
+                  className="text-lg px-8 py-6"
+                  disabled={status === "connecting"}
+                >
+                  {t("smartwatch.useDemo")}
+                </Button>
+              )}
+            </div>
           </div>
           {available === false && (
             <p className="text-sm text-amber-600 dark:text-amber-400 mt-2">
-              <strong>Heads up:</strong> Web Bluetooth is not available in this browser. Tap "Connect Device" to use the
-              built-in simulator so you can still preview the feature. For real hardware, open this app in Chrome or
-              Edge on a desktop, Android phone, or over HTTPS.
+              {t("smartwatch.bluetoothUnavailable")}
             </p>
           )}
           {error && (
@@ -273,7 +285,7 @@ export default function SmartWatchHealth() {
             </p>
           )}
           {batteryValue != null && isConnected && (
-            <p className="text-sm text-muted-foreground mt-2">Battery: {batteryValue}%</p>
+            <p className="text-sm text-muted-foreground mt-2">{t("smartwatch.battery", { level: batteryValue })}</p>
           )}
         </Card>
 
@@ -282,35 +294,39 @@ export default function SmartWatchHealth() {
             <Card className="p-6 hover-elevate">
               <div className="flex items-center justify-between mb-4">
                 <Footprints className="h-8 w-8 text-blue-600" />
-                <Badge className="text-lg">Steps</Badge>
+                <Badge className="text-lg">{isDemo ? t("smartwatch.stepsDemo") : t("smartwatch.stepsSession")}</Badge>
               </div>
               <p className="text-4xl font-bold mb-2">{stepsValue.toLocaleString()}</p>
-              <p className="text-muted-foreground text-lg">Daily Goal: 10,000</p>
-              <div className="w-full bg-gray-200 rounded-full h-3 mt-4">
-                <div
-                  className="bg-blue-600 h-3 rounded-full transition-all"
-                  style={{ width: `${Math.min(100, (stepsValue / 10000) * 100)}%` }}
-                />
-              </div>
+              <p className="text-muted-foreground text-lg">
+                {isDemo ? t("smartwatch.simulatedDailySteps") : t("smartwatch.estimatedWhileConnected")}
+              </p>
+              {isDemo && (
+                <div className="w-full bg-gray-200 rounded-full h-3 mt-4">
+                  <div
+                    className="bg-blue-600 h-3 rounded-full transition-all"
+                    style={{ width: `${Math.min(100, (stepsValue / 10000) * 100)}%` }}
+                  />
+                </div>
+              )}
             </Card>
             <Card className="p-6 hover-elevate">
               <div className="flex items-center justify-between mb-4">
                 <Heart className="h-8 w-8 text-red-600" />
-                <Badge className="text-lg">Heart Rate</Badge>
+                <Badge className="text-lg">{t("smartwatch.heartRate")}</Badge>
               </div>
               <p className="text-4xl font-bold mb-2">
                 {heartRateValue != null ? `${heartRateValue} bpm` : "—"}
               </p>
-              <p className="text-muted-foreground text-lg">Normal: 60-100 bpm</p>
+              <p className="text-muted-foreground text-lg">{t("smartwatch.normalHeartRate")}</p>
               <div className="mt-4 text-sm">
                 {heartRateValue == null ? (
-                  <span className="text-muted-foreground">Waiting for data...</span>
+                  <span className="text-muted-foreground">{t("smartwatch.waitingData")}</span>
                 ) : heartRateValue < 60 ? (
-                  <span className="text-blue-600">Low - Rest more</span>
+                  <span className="text-blue-600">{t("smartwatch.lowRest")}</span>
                 ) : heartRateValue > 100 ? (
-                  <span className="text-orange-600">High - Relax</span>
+                  <span className="text-orange-600">{t("smartwatch.highRelax")}</span>
                 ) : (
-                  <span className="text-green-600">Healthy range</span>
+                  <span className="text-green-600">{t("smartwatch.healthyRange")}</span>
                 )}
               </div>
             </Card>
@@ -320,15 +336,15 @@ export default function SmartWatchHealth() {
                 <Badge className="text-lg">SpO₂</Badge>
               </div>
               <p className="text-4xl font-bold mb-2">{spO2Value != null ? `${spO2Value}%` : "—"}</p>
-              <p className="text-muted-foreground text-lg">Blood Oxygen</p>
+              <p className="text-muted-foreground text-lg">{t("smartwatch.bloodOxygen")}</p>
             </Card>
             <Card className="p-6 hover-elevate">
               <div className="flex items-center justify-between mb-4">
                 <Activity className="h-8 w-8 text-purple-600" />
-                <Badge className="text-lg">Live</Badge>
+                <Badge className="text-lg">{t("smartwatch.live")}</Badge>
               </div>
               <p className="text-4xl font-bold mb-2">{sample ? new Date(sample.recordedAt).toLocaleTimeString() : "—"}</p>
-              <p className="text-muted-foreground text-lg">Last update</p>
+              <p className="text-muted-foreground text-lg">{t("smartwatch.lastUpdate")}</p>
             </Card>
           </div>
         )}
@@ -336,7 +352,7 @@ export default function SmartWatchHealth() {
         {isAuthenticated && paired.length > 0 && (
           <Card className="mb-8 p-6">
             <h3 className="text-2xl font-semibold mb-4 inline-flex items-center gap-2">
-              <Bluetooth className="h-6 w-6" /> Paired devices
+              <Bluetooth className="h-6 w-6" /> {t("smartwatch.pairedDevices")}
             </h3>
             <ul className="space-y-2">
               {paired.map((p) => (
@@ -344,12 +360,13 @@ export default function SmartWatchHealth() {
                   <div>
                     <p className="text-lg font-semibold">{p.name}</p>
                     <p className="text-sm text-muted-foreground">
-                      Services: {(p.services || []).join(", ") || "—"} · Last seen {new Date(p.lastSeenAt).toLocaleString()}
+                      {t("smartwatch.services")}: {(p.services || []).join(", ") || "—"} · {t("smartwatch.lastSeen")}{" "}
+                      {new Date(p.lastSeenAt).toLocaleString(language === "te" ? "te-IN" : language === "hi" ? "hi-IN" : "en-US")}
                     </p>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => handleUnpair(p.id)} data-testid={`button-unpair-${p.id}`}>
                     <Trash2 className="h-5 w-5" />
-                    Forget
+                    {t("smartwatch.forget")}
                   </Button>
                 </li>
               ))}
@@ -361,7 +378,7 @@ export default function SmartWatchHealth() {
           <div className="flex items-center justify-between">
             <h2 className="text-3xl font-bold flex items-center gap-2">
               <Bell className="h-8 w-8" />
-              Health Reminders
+              {t("smartwatch.healthReminders")}
             </h2>
             <div className="flex gap-2">
               <Button
@@ -370,7 +387,7 @@ export default function SmartWatchHealth() {
                 onClick={() => setLocation("/reminders")}
                 data-testid="button-open-reminders-page"
               >
-                Open Reminders Page
+                {t("smartwatch.openReminders")}
               </Button>
               <Button
                 size="lg"
@@ -378,19 +395,19 @@ export default function SmartWatchHealth() {
                 data-testid="button-add-reminder"
               >
                 <Plus className="mr-2 h-5 w-5" />
-                Add Reminder
+                {t("smartwatch.addReminder")}
               </Button>
             </div>
           </div>
 
           {showAddReminder && (
             <Card className="p-6 border-2 border-primary">
-              <h3 className="text-2xl font-semibold mb-4">Create New Reminder</h3>
+              <h3 className="text-2xl font-semibold mb-4">{t("smartwatch.createReminder")}</h3>
               <div className="space-y-4">
                 <div>
-                  <label className="text-lg font-semibold block mb-2">Reminder Title</label>
+                  <label className="text-lg font-semibold block mb-2">{t("smartwatch.reminderTitle")}</label>
                   <Input
-                    placeholder="e.g., Take Medicine, Drink Water, Walk"
+                    placeholder={t("smartwatch.reminderPlaceholder")}
                     value={reminderTitle}
                     onChange={(e) => setReminderTitle(e.target.value)}
                     className="text-lg py-3"
@@ -398,7 +415,7 @@ export default function SmartWatchHealth() {
                   />
                 </div>
                 <div>
-                  <label className="text-lg font-semibold block mb-2">Time (optional)</label>
+                  <label className="text-lg font-semibold block mb-2">{t("smartwatch.timeOptional")}</label>
                   <Input
                     type="time"
                     value={reminderTime}
@@ -408,7 +425,7 @@ export default function SmartWatchHealth() {
                   />
                 </div>
                 <div>
-                  <label className="text-lg font-semibold block mb-2">Type</label>
+                  <label className="text-lg font-semibold block mb-2">{t("smartwatch.type")}</label>
                   <select
                     value={reminderType}
                     onChange={(e) => setReminderType(e.target.value)}
@@ -416,17 +433,17 @@ export default function SmartWatchHealth() {
                   >
                     {REMINDER_TYPE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div className="flex gap-4">
                   <Button size="lg" onClick={handleAddReminder} data-testid="button-save-reminder">
-                    Save Reminder
+                    {t("smartwatch.saveReminder")}
                   </Button>
                   <Button size="lg" variant="outline" onClick={() => setShowAddReminder(false)}>
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                 </div>
               </div>
@@ -437,22 +454,22 @@ export default function SmartWatchHealth() {
             {!isAuthenticated ? (
               <Card className="p-8 text-center">
                 <Bell className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-                <p className="text-2xl text-muted-foreground">Sign in to save reminders</p>
+                <p className="text-2xl text-muted-foreground">{t("smartwatch.signInReminders")}</p>
                 <p className="text-lg text-muted-foreground mt-2">
-                  Reminders are saved to your account so they follow you across devices.
+                  {t("smartwatch.signInRemindersDesc")}
                 </p>
                 <Button className="mt-4" size="lg" onClick={() => setLocation("/auth")}>
-                  Sign in
+                  {t("common.signIn")}
                 </Button>
               </Card>
             ) : reminderLoading ? (
-              <Card className="p-8 text-center text-muted-foreground">Loading reminders...</Card>
+              <Card className="p-8 text-center text-muted-foreground">{t("smartwatch.loadingReminders")}</Card>
             ) : reminders.length === 0 ? (
               <Card className="p-8 text-center">
                 <Bell className="h-16 w-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-                <p className="text-2xl text-muted-foreground">No reminders yet</p>
+                <p className="text-2xl text-muted-foreground">{t("smartwatch.noReminders")}</p>
                 <p className="text-lg text-muted-foreground mt-2">
-                  Create health reminders to stay on track
+                  {t("smartwatch.createRemindersDesc")}
                 </p>
               </Card>
             ) : (
